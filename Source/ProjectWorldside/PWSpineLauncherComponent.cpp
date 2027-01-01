@@ -76,6 +76,8 @@ void UPWSpineLauncherComponent::AddSpine(const FVector& Origin, const FVector& D
 	Spine.Position = Origin;
 	Spine.Velocity = Direction * Speed;
 	Spine.Time = StartTime;
+	Spine.StartTime = StartTime;
+	Spine.LookOffset = GetSoldier()->GetMuzzleLocation() - Origin;
 	Spine.EndTime = StartTime + FlightSeconds;
 	Spine.bReal = bReal;
 	Spine.LagSeconds = Now() - StartTime;
@@ -83,6 +85,12 @@ void UPWSpineLauncherComponent::AddSpine(const FVector& Origin, const FVector& D
 	{
 		Spines.Add(Spine);
 	}
+}
+
+FVector UPWSpineLauncherComponent::GetLookPosition(const FSpine& Spine, const FVector& Position, double Time)
+{
+	constexpr double JoinSeconds = 0.2;
+	return Position + Spine.LookOffset * FMath::Max(0.0, 1.0 - (Time - Spine.StartTime) / JoinSeconds);
 }
 
 bool UPWSpineLauncherComponent::Advance(FSpine& Spine)
@@ -107,7 +115,7 @@ bool UPWSpineLauncherComponent::Advance(FSpine& Spine)
 		const bool bStopped = Shot.Victim || FVector::DistSquared(Shot.End, Spine.Position + Move) > 1.0;
 		if (!Spine.bReal)
 		{
-			DrawDebugLine(GetWorld(), Spine.Position, Shot.End, FColor(255, 120, 20), false, 0.05f, 0, 3.0f);
+			DrawDebugLine(GetWorld(), GetLookPosition(Spine, Spine.Position, Spine.Time - Step), GetLookPosition(Spine, Shot.End, Spine.Time), FColor(255, 120, 20), false, 0.05f, 0, 3.0f);
 			if (bStopped)
 			{
 				DrawDebugPoint(GetWorld(), Shot.End, 9.0f, FColor(255, 150, 40), false, 0.3f);

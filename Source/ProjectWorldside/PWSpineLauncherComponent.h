@@ -33,6 +33,10 @@ private:
 		FVector Start = FVector::ZeroVector;
 		FVector Position = FVector::ZeroVector;
 		FVector Velocity = FVector::ZeroVector;
+
+		/** From the eye, where the real path starts, to the launcher, where the spine should seem to come from. */
+		FVector LookOffset = FVector::ZeroVector;
+		double StartTime = 0.0;
 		double Time = 0.0;
 		double EndTime = 0.0;
 
@@ -52,6 +56,9 @@ private:
 
 	/** Flies a spine up to now. Returns false once it has hit something or gone too far. */
 	bool Advance(FSpine& Spine);
+
+	/** Where to draw a spine. It starts at the launcher and soon joins the real path. */
+	static FVector GetLookPosition(const FSpine& Spine, const FVector& Position, double Time);
 
 	/** For tests: writes the same line to the log as a rifle shot, once the spine is done. */
 	void LogShot(const FSpine& Spine, bool bHit) const;
