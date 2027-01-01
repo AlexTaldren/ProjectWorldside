@@ -7,6 +7,7 @@
 #include "PWWeaponComponent.generated.h"
 
 class APWCharacter;
+class APWVehicle;
 
 /**
  * What every hand-held weapon shares: the trigger, ammo, and the server's checks. Each weapon decides what a shot does.
@@ -34,7 +35,7 @@ public:
 	bool Regrows() const { return LocalState.Regrows(); }
 
 	/** Where to aim to hit this target, allowing for the time the shot takes to fly and how far it drops. For bots. */
-	virtual FVector GetAimPoint(const APWCharacter& Target) const;
+	virtual FVector GetAimPoint(const AActor& Target) const;
 
 protected:
 	/** Call this from the constructor of each weapon, with its magazine size and times. */
@@ -48,6 +49,9 @@ protected:
 
 	/** On the server: hurts a soldier that a shot hit, and tells the shooter. */
 	void HitSoldier(APWCharacter& Victim, double Distance, double RewindSeconds);
+
+	/** On the server: hurts a vehicle that a shot hit, as far as its armour lets through, and tells the shooter. */
+	void HitVehicle(APWVehicle& Vehicle);
 
 	double Now() const;
 	APWCharacter* GetSoldier() const;

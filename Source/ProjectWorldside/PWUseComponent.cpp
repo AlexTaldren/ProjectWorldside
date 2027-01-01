@@ -5,6 +5,8 @@
 #include "PWCapturePoint.h"
 #include "PWCharacter.h"
 #include "PWGameMode.h"
+#include "PWRiderComponent.h"
+#include "PWVehicle.h"
 
 UPWUseComponent::UPWUseComponent()
 {
@@ -34,13 +36,35 @@ void UPWUseComponent::SetHeld(bool bHeld)
 
 void UPWUseComponent::ServerSetHeld_Implementation(bool bHeld)
 {
+	const bool bPressed = bHeld && !bServerHeld;
 	bServerHeld = bHeld;
+	APWCharacter* Soldier = GetSoldier();
+	// A second press that was already on its way must not undo the first.
+	constexpr double SecondsBetweenRides = 0.5;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!bPressed || !Soldier->IsAlive() || Now - LastRideTime < SecondsBetweenRides)
+	{
+		return;
+	}
+	if (Soldier->IsRiding())
+	{
+		LastRideTime = Now;
+		Soldier->GetRider()->GetVehicle()->Leave(*Soldier);
+	}
+	else if (!FindPoint()) // A console comes first.
+	{
+		if (APWVehicle* Vehicle = Soldier->GetRider()->FindVehicle())
+		{
+			LastRideTime = Now;
+			Vehicle->Enter(*Soldier);
+		}
+	}
 }
 
 APWCapturePoint* UPWUseComponent::FindPoint() const
 {
 	const APWCharacter* Soldier = GetSoldier();
-	if (!Soldier->IsAlive())
+	if (!Soldier->IsAlive() || Soldier->IsRiding())
 	{
 		return nullptr;
 	}

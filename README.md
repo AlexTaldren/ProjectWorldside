@@ -4,7 +4,8 @@ An original large-scale combined arms shooter: infantry, vehicles and aircraft i
 This is the prototype, built with Unreal Engine 5.9 and C++.
 
 Right now the Meridian Compact and the Veyl Brood fight over five linked bases on a blocky map, on your own PC or on a server.
-Compact riflemen carry the service rifle, and Brood Warriors fire spines. Bots fill both sides. Friendly fire is always on.
+Compact riflemen carry the service rifle, and Brood Warriors fire spines. The Compact has tanks and gunships, and the Brood has
+siege beasts and Wyrms. Bots fill both sides, and use vehicles too. Friendly fire is always on.
 
 | Key | Action |
 | --- | --- |
@@ -12,10 +13,13 @@ Compact riflemen carry the service rifle, and Brood Warriors fire spines. Bots f
 | Left mouse button | Fire |
 | R | Reload (the Brood has no reload: its spines grow back) |
 | E (hold) | Hack or root into a base's console |
+| E (press) | Get into a vehicle, or out of it |
+| F | Change seat in a vehicle |
 | T | Switch sides |
 | Left Shift | Sprint (forwards only) |
 | Left Ctrl or C | Crouch |
 | Space | Jump |
+| In the air | W, S, A and D fly, Space and C go up and down, and the mouse steers |
 
 ## First-time setup (Windows)
 
@@ -51,6 +55,26 @@ starts again. The home behind each gate can't be taken, and it hurts enemies who
 
 The times are at the top of `PWCaptureRules.h`, and the map is in `PWBattlefield.cpp`.
 
+## Vehicles
+
+Each home has four pads: two for ground vehicles, in line with the outer gates, and two for flyers, closer to where you appear.
+Walk up to one and press E. A lost vehicle is replaced after 30 seconds.
+
+| Vehicle | Side | Seats | Good at |
+| --- | --- | --- | --- |
+| Tank | Compact | Driver with a cannon, gunner with a machine gun | Destroying vehicles from far away |
+| Gunship | Compact | Pilot with rockets, gunner with a nose turret | Hovering over a fight |
+| Siege Beast | Brood | Handler who lobs bile, rider who fires spines | Clearing a base with big explosions |
+| Wyrm | Brood | One rider who spits acid | Fast attacks. It flies where you look |
+
+- The camera is behind the vehicle. Your gun points at the crosshair, which turns red where the gun can't reach.
+- You can get out in the air, and falling doesn't hurt. Everyone inside dies with the vehicle.
+- Rifles and spines do little to a tank or a siege beast, and about twice as much to a flyer.
+- Vehicles repair themselves in their own home. A tank or siege beast runs over enemies on foot.
+- Bots leave one of each kind for people, and one gets in as your gunner if you stop near it.
+
+The numbers are in `PWVehicles.cpp`, and the pads are in `PWBattlefield.cpp`.
+
 ## Check that multiplayer works
 
 Double-click `Scripts\JoinTest.bat`. It starts a server and two bots on your PC, with no windows,
@@ -63,6 +87,7 @@ killed and came back. Add `-Lag 100` to delay the bots' messages by 100 ms, whic
 Add `-Brood` to test the spines instead of the rifle. Both tests use a small arena without bases.
 
 `Scripts\CaptureTest.bat` sends four bots to the battle map. It ends with `CAPTURE TEST PASSED` if a base was taken.
+`Scripts\VehicleTest.bat` does the same with bots that drive and fly. It needs a vehicle to be entered and one to be hit.
 
 To play against a second window on your own PC, open the menu next to the Play button, set **Number of Players** to 2 and
 **Net Mode** to **Play As Client**, then press Play.
@@ -105,7 +130,13 @@ There are two ways to run a server:
 | `Source/ProjectWorldside/PWWeaponComponent` | What every weapon shares: firing, server checks, reloading, recoil |
 | `Source/ProjectWorldside/PWRifleComponent` | The rifle |
 | `Source/ProjectWorldside/PWSpineLauncherComponent` | The Brood's spines |
-| `Source/ProjectWorldside/PWHitRewindSubsystem` | Remembers where soldiers were, and decides what a bullet hit |
+| `Source/ProjectWorldside/PWVehicle` | What every vehicle shares: seats, movement, guns, damage |
+| `Source/ProjectWorldside/PWVehicles` | The tank, gunship, siege beast and Wyrm: numbers and looks |
+| `Source/ProjectWorldside/PWVehicleMath.h` | How vehicles speed up, turn and fly |
+| `Source/ProjectWorldside/PWVehiclePad` | Where vehicles appear |
+| `Source/ProjectWorldside/PWRiderComponent` | Steering and firing from inside, and its lag handling |
+| `Source/ProjectWorldside/PWBotDriving.cpp` | How bots drive, fly and shoot from vehicles |
+| `Source/ProjectWorldside/PWHitRewindSubsystem` | Remembers where soldiers and vehicles were, and decides what a bullet hit |
 | `Source/ProjectWorldside/PWShotMath.h` | The position history and the ammo and fire rate rules |
 | `Source/ProjectWorldside/PWHUD` | Crosshair, health, ammo and death message |
 | `Source/ProjectWorldside/PWPlayerController` | Keyboard and mouse controls |

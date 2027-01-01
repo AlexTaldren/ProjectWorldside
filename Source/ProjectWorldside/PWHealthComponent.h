@@ -22,6 +22,12 @@ public:
 	/** Call it from an actor's constructor for bodies that heal by themselves, after a time without damage. */
 	void EnableRegeneration(float PerSecond, float DelaySeconds);
 
+	/** Call it from an actor's constructor for bodies that are tougher than a soldier. */
+	void SetMaxHealth(float NewMaxHealth);
+
+	/** Server only. Repairs or heals, up to the maximum. The dead stay dead. */
+	void Heal(float Amount);
+
 	/** Server only. Returns true if this damage was the killing blow. */
 	bool ApplyDamage(float Damage);
 
@@ -36,10 +42,11 @@ private:
 	UFUNCTION()
 	void OnRep_Health(float OldHealth);
 
-	static constexpr float MaxHealth = 100.0f;
+	/** Fixed for each kind of body, so every PC knows it without being told. */
+	float MaxHealth = 100.0f;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Health)
-	float Health = MaxHealth;
+	float Health = 100.0f;
 
 	float RegenerationPerSecond = 0.0f;
 	float RegenerationDelay = 0.0f;

@@ -10,6 +10,20 @@ UPWHealthComponent::UPWHealthComponent()
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 }
 
+void UPWHealthComponent::SetMaxHealth(float NewMaxHealth)
+{
+	MaxHealth = NewMaxHealth;
+	Health = NewMaxHealth;
+}
+
+void UPWHealthComponent::Heal(float Amount)
+{
+	if (GetOwner()->HasAuthority() && !IsDead())
+	{
+		Health = FMath::Min(MaxHealth, Health + Amount);
+	}
+}
+
 void UPWHealthComponent::EnableRegeneration(float PerSecond, float DelaySeconds)
 {
 	RegenerationPerSecond = PerSecond;

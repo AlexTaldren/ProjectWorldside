@@ -5,6 +5,7 @@
 #include "PWHitRewindSubsystem.generated.h"
 
 class APWCharacter;
+class APWVehicle;
 
 struct FPWShotResult
 {
@@ -14,12 +15,15 @@ struct FPWShotResult
 	/** The soldier it hit, if any. */
 	APWCharacter* Victim = nullptr;
 
+	/** The vehicle it hit, if any. Never set together with Victim. */
+	APWVehicle* Vehicle = nullptr;
+
 	/** How far the bullet passed from the middle line of the nearest soldier, or -1 if there was none. */
 	double OffCentre = -1.0;
 };
 
 /**
- * Lets the server judge shots fairly for players with lag. It remembers where every soldier was for the last
+ * Lets the server judge shots fairly for players with lag. It remembers where every soldier and vehicle was for the last
  * moments, and checks a shot against where they stood on the shooter's screen, not where they are now.
  *
  * It only compares numbers and never moves an actor, so the cost of a shot stays small in big fights.
@@ -35,9 +39,10 @@ public:
 
 	/**
 	 * Traces a bullet against walls as they are now and soldiers as they were at ShotTime. Only the server's answer counts.
+	 * Shooter is the soldier or the vehicle that fired, which the bullet passes through. Soldiers inside vehicles can't be hit.
 	 * Clients use it to see where a flying spine should vanish, with their own positions and clock.
 	 */
-	FPWShotResult TraceShot(const APWCharacter& Shooter, const FVector& Origin, const FVector& Direction, double Range, double ShotTime) const;
+	FPWShotResult TraceShot(const AActor& Shooter, const FVector& Origin, const FVector& Direction, double Range, double ShotTime) const;
 
 	/**
 	 * How far back a shot can be checked. Players with more lag than this have to aim ahead of their target.

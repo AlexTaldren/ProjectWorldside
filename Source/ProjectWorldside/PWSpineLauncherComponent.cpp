@@ -20,7 +20,7 @@ UPWSpineLauncherComponent::UPWSpineLauncherComponent()
 	SetUp(Rules);
 }
 
-FVector UPWSpineLauncherComponent::GetAimPoint(const APWCharacter& Target) const
+FVector UPWSpineLauncherComponent::GetAimPoint(const AActor& Target) const
 {
 	const FVector Location = Target.GetActorLocation();
 	const double Seconds = FVector::Dist(Location, GetSoldier()->GetPawnViewLocation()) / Speed;
@@ -112,7 +112,7 @@ bool UPWSpineLauncherComponent::Advance(FSpine& Spine)
 		{
 			Spine.OffCentre = Shot.OffCentre;
 		}
-		const bool bStopped = Shot.Victim || FVector::DistSquared(Shot.End, Spine.Position + Move) > 1.0;
+		const bool bStopped = Shot.Victim || Shot.Vehicle || FVector::DistSquared(Shot.End, Spine.Position + Move) > 1.0;
 		if (!Spine.bReal)
 		{
 			DrawDebugLine(GetWorld(), GetLookPosition(Spine, Spine.Position, Spine.Time - Step), GetLookPosition(Spine, Shot.End, Spine.Time), FColor(255, 120, 20), false, 0.05f, 0, 3.0f);
@@ -124,6 +124,10 @@ bool UPWSpineLauncherComponent::Advance(FSpine& Spine)
 		else if (Shot.Victim)
 		{
 			HitSoldier(*Shot.Victim, FVector::Dist(Spine.Start, Shot.End), Spine.LagSeconds);
+		}
+		else if (Shot.Vehicle)
+		{
+			HitVehicle(*Shot.Vehicle);
 		}
 		if (bStopped)
 		{

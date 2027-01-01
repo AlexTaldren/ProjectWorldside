@@ -6,6 +6,8 @@
 #include "PWCapturePoint.h"
 #include "PWDaylight.h"
 #include "PWSpawnSpot.h"
+#include "PWVehiclePad.h"
+#include "PWVehicles.h"
 
 APWBattlefield::APWBattlefield()
 {
@@ -17,6 +19,7 @@ APWBattlefield::APWBattlefield()
 	PWDaylight::Add(*this, RootComponent);
 
 	Ground = PWBlocks::Add(*this, RootComponent, TEXT("Ground"), FVector(0, 0, -50), FVector(HalfLength / 50, HalfWidth / 50, 1), true);
+	FarGround = PWBlocks::Add(*this, RootComponent, TEXT("FarGround"), FVector(0, 0, -65), FVector(6000, 6000, 1), false);
 	Edges.Add(PWBlocks::Add(*this, RootComponent, TEXT("EdgeNorth"), FVector(0, HalfWidth, 400), FVector(HalfLength / 50, 1, 8), true));
 	Edges.Add(PWBlocks::Add(*this, RootComponent, TEXT("EdgeSouth"), FVector(0, -HalfWidth, 400), FVector(HalfLength / 50, 1, 8), true));
 	Edges.Add(PWBlocks::Add(*this, RootComponent, TEXT("EdgeEast"), FVector(HalfLength, 0, 400), FVector(1, HalfWidth / 50, 8), true));
@@ -71,6 +74,7 @@ void APWBattlefield::BeginPlay()
 {
 	Super::BeginPlay();
 	PWBlocks::Paint(Ground, FLinearColor(0.16f, 0.2f, 0.11f));
+	PWBlocks::Paint(FarGround, FLinearColor(0.13f, 0.16f, 0.09f));
 	for (UStaticMeshComponent* Edge : Edges)
 	{
 		PWBlocks::Paint(Edge, FLinearColor(0.12f, 0.12f, 0.13f));
@@ -92,6 +96,65 @@ void APWBattlefield::BeginPlay()
 EPWFaction APWBattlefield::GetHomeAt(const FVector& Location)
 {
 	return Location.X < -HomeLine ? EPWFaction::Compact : Location.X > HomeLine ? EPWFaction::Brood : EPWFaction::None;
+}
+
+FVector APWBattlefield::KeepInside(const FVector& Location, double Margin)
+{
+	const double Edge = Margin + 50.0; // The edge walls are a metre thick.
+	return FVector(
+		FMath::Clamp(Location.X, -HalfLength + Edge, HalfLength - Edge),
+		FMath::Clamp(Location.Y, -HalfWidth + Edge, HalfWidth - Edge),
+		FMath::Min(Location.Z, Ceiling));
+}
+
+FVector APWBattlefield::FindWay(const FVector& From, const FVector& To)
+{
+	constexpr double Gates[] = { -6000.0, 0.0, 6000.0 };
+	constexpr double LinedUp = 700.0; // The gates are 20 metres wide.
+	constexpr double Beyond = 600.0;
+	const EPWFaction FromHome = GetHomeAt(From);
+	const EPWFaction ToHome = GetHomeAt(To);
+	if (FromHome == ToHome)
+	{
+		return To;
+	}
+	const double Line = (FromHome != EPWFaction::None ? From.X : To.X) < 0.0 ? -HomeLine : HomeLine;
+	FVector Best = To;
+	double BestDistance = TNumericLimits<double>::Max();
+	for (const double Gate : Gates)
+	{
+		const FVector Middle(Line, Gate, From.Z);
+		const double Distance = FVector::Dist2D(From, Middle) + FVector::Dist2D(Middle, To);
+		if (Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			Best = Middle;
+		}
+	}
+	// Line up in front of the gate, and then go straight through to the other side.
+	const double Here = From.X < Line ? -1.0 : 1.0;
+	Best.X += FMath::Abs(From.Y - Best.Y) < LinedUp ? -Here * Beyond : Here * Beyond;
+	return Best;
+}
+
+void APWBattlefield::SpawnVehiclePads()
+{
+	for (const double Side : { -1.0, 1.0 })
+	{
+		const FRotator FacingMiddle(0.0, Side > 0.0 ? 180.0 : 0.0, 0.0);
+		const bool bCompact = GetHomeAt(FVector(Side * HalfLength, 0.0, 0.0)) == EPWFaction::Compact;
+		const auto AddPad = [&](double X, double Y, TSubclassOf<APWVehicle> VehicleClass)
+		{
+			APWVehiclePad* Pad = GetWorld()->SpawnActor<APWVehiclePad>(FVector(Side * X, Y, 0.0), FacingMiddle);
+			Pad->SetUp(bCompact ? EPWFaction::Compact : EPWFaction::Brood, VehicleClass);
+		};
+		for (const double Flank : { -1.0, 1.0 })
+		{
+			// Ground vehicles stand in line with the outer gates, and flyers closer to where soldiers appear.
+			AddPad(17300.0, Flank * 6000.0, bCompact ? TSubclassOf<APWVehicle>(APWTank::StaticClass()) : TSubclassOf<APWVehicle>(APWSiegeBeast::StaticClass()));
+			AddPad(18300.0, Flank * 3900.0, bCompact ? TSubclassOf<APWVehicle>(APWGunship::StaticClass()) : TSubclassOf<APWVehicle>(APWWyrm::StaticClass()));
+		}
+	}
 }
 
 void APWBattlefield::SpawnBases()
@@ -139,4 +202,5 @@ void APWBattlefield::SpawnBases()
 			Spot->HomeOf = GetHomeAt(Location);
 		}
 	}
+	SpawnVehiclePads();
 }

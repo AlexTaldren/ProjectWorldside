@@ -7,6 +7,7 @@
 class APWCharacter;
 class UInputAction;
 class UInputMappingContext;
+class UPWRiderComponent;
 struct FInputActionValue;
 
 /** Turns keyboard and mouse into movement and shooting. The key bindings are made in code, so there are no input assets yet. */
@@ -50,11 +51,15 @@ private:
 	void StartUse();
 	void StopUse();
 	void SwitchFaction();
+	void SwapSeat();
 
 	UFUNCTION(Server, Reliable)
 	void ServerSwitchFaction();
 
 	APWCharacter* GetSoldier() const;
+
+	/** The controls of the vehicle that this player is in, or null on foot. */
+	UPWRiderComponent* GetRider() const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> InputContext;
@@ -85,6 +90,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> SwitchFactionAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> SwapSeatAction;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Worldside")
 	float LookSensitivity = 2.5f;

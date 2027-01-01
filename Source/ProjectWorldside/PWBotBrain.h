@@ -2,11 +2,14 @@
 
 #include "CoreMinimal.h"
 
+class AActor;
 class APWCapturePoint;
 class APWCharacter;
+class APWVehicle;
 
 /**
  * Plays one soldier: walks to a base that its side can take or save, uses the console, and fights whoever it sees.
+ * Some drive or fly a vehicle there instead, or crew one that passes by. That half is in PWBotDriving.cpp.
  * It only presses the same "buttons" as a person, so it works for bots on the server and for the test bots
  * that join over the network. It aims badly on purpose, so that a person has a chance.
  *
@@ -17,15 +20,36 @@ class FPWBotBrain
 public:
 	void Tick(APWCharacter& Soldier, float DeltaSeconds);
 
+	/** For tests: always look for a vehicle, and a free one is enough. Get out now and then, to test that too. */
+	bool bLovesVehicles = false;
+
 private:
 	void Think(APWCharacter& Soldier);
-	static APWCharacter* FindTarget(const APWCharacter& Soldier);
+	void ChooseGoal(const APWCharacter& Soldier);
+
+	/** The nearest enemy in sight, on foot or in a vehicle. */
+	static AActor* FindTarget(const APWCharacter& Soldier, double Distance);
+	static bool IsTargetAlive(const AActor* Other);
+
+	/** The first thing between two places that is not one of these two actors. */
+	static bool IsBlocked(const APWCharacter& Soldier, const FVector& From, const FVector& To, const AActor* Ignore);
+
+	/** A vehicle worth walking to, or null. */
+	APWVehicle* ChooseVehicle(const APWCharacter& Soldier) const;
+	void TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, float DeltaSeconds);
+	void DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, float DeltaSeconds);
+	void Fly(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, const AActor* Enemy, float DeltaSeconds);
+	void FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AActor* Enemy, float DeltaSeconds);
+
 	void Aim(APWCharacter& Soldier, const FVector& At, float DeltaSeconds) const;
-	void Shoot(APWCharacter& Soldier, const APWCharacter& Enemy, float DeltaSeconds);
-	void Walk(APWCharacter& Soldier, const FVector& Destination, float DeltaSeconds);
+	void Shoot(APWCharacter& Soldier, const AActor& Enemy, float DeltaSeconds);
+	void Walk(APWCharacter& Soldier, const FVector& FinalDestination, float DeltaSeconds);
 
 	TWeakObjectPtr<APWCharacter> LastSoldier;
-	TWeakObjectPtr<APWCharacter> Target;
+	TWeakObjectPtr<AActor> Target;
+
+	/** The vehicle that this bot is walking to. */
+	TWeakObjectPtr<APWVehicle> Ride;
 	TWeakObjectPtr<APWCapturePoint> Goal;
 	FVector GuardOffset = FVector::ZeroVector;
 	FRotator AimError = FRotator::ZeroRotator;
@@ -38,4 +62,14 @@ private:
 	float SecondsToNewSide = 0.0f;
 	double Side = 1.0;
 	bool bBurst = false;
+
+	/** Some soldiers look for a vehicle in this life, and others stay on foot to take bases. */
+	bool bWantsVehicle = false;
+	float SecondsReversing = 0.0f;
+
+	/** For tests: how long this ride has lasted, and how long to walk after it. */
+	float SecondsRiding = 0.0f;
+	float SecondsOnFoot = 0.0f;
+	float SecondsAlone = 0.0f;
+	double OrbitAngle = 0.0;
 };

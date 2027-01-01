@@ -11,7 +11,9 @@
 #include "PWGameMode.h"
 #include "PWGameState.h"
 #include "PWHealthComponent.h"
+#include "PWRiderComponent.h"
 #include "PWUseComponent.h"
+#include "PWVehicle.h"
 #include "PWWeaponComponent.h"
 
 void APWHUD::ShowHitMarker(bool bKilled)
@@ -45,7 +47,9 @@ void APWHUD::DrawHUD()
 	const double Now = GetWorld()->GetTimeSeconds();
 	const float Scale = Canvas->ClipY / 1080.0f;
 
-	const float Health = Soldier->GetHealth()->GetHealth();
+	// The screen flashes red when the soldier is hurt, or the vehicle around them.
+	const APWVehicle* Vehicle = Soldier->GetRider()->GetVehicle();
+	const float Health = Vehicle ? Vehicle->GetHealth()->GetHealth() : Soldier->GetHealth()->GetHealth();
 	if (Health < LastHealth)
 	{
 		HurtTime = Now;
@@ -59,11 +63,16 @@ void APWHUD::DrawHUD()
 
 	DrawBases(Scale);
 	DrawWarnings(*Soldier, Scale);
-	if (Soldier->IsAlive())
+	if (Soldier->IsRiding())
+	{
+		DrawMarkers(*Soldier, Scale);
+		DrawRide(*Soldier, Scale);
+	}
+	else if (Soldier->IsAlive())
 	{
 		DrawMarkers(*Soldier, Scale);
 		DrawUse(*Soldier, Scale);
-		DrawCrosshair(Scale);
+		DrawCrosshair(FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), Scale);
 		DrawStatus(*Soldier, Scale);
 	}
 	else
@@ -72,14 +81,13 @@ void APWHUD::DrawHUD()
 	}
 }
 
-void APWHUD::DrawCrosshair(float Scale)
+void APWHUD::DrawCrosshair(const FLinearColor& Color, float Scale)
 {
 	const float X = Canvas->ClipX / 2.0f;
 	const float Y = Canvas->ClipY / 2.0f;
 	const float Gap = 5.0f * Scale;
 	const float End = 14.0f * Scale;
 	const float Thickness = 2.0f * Scale;
-	const FLinearColor Color(1.0f, 1.0f, 1.0f, 0.85f);
 	DrawLine(X - End, Y, X - Gap, Y, Color, Thickness);
 	DrawLine(X + Gap, Y, X + End, Y, Color, Thickness);
 	DrawLine(X, Y - End, X, Y - Gap, Color, Thickness);
@@ -98,27 +106,66 @@ void APWHUD::DrawCrosshair(float Scale)
 	}
 }
 
-void APWHUD::DrawStatus(const APWCharacter& Soldier, float Scale)
+void APWHUD::DrawBar(float Value, float Max, float Scale)
 {
-	UFont* Font = GEngine->GetLargeFont();
 	const float TextScale = 2.0f * Scale;
 	const float Margin = 50.0f * Scale;
 	const float BarWidth = 300.0f * Scale;
 	const float BarHeight = 18.0f * Scale;
 	const float BarY = Canvas->ClipY - Margin - BarHeight;
 
-	const UPWHealthComponent& Health = *Soldier.GetHealth();
-	const float Fraction = Health.GetHealth() / Health.GetMaxHealth();
+	const float Fraction = Value / Max;
 	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), Margin, BarY, BarWidth, BarHeight);
 	DrawRect(Fraction > 0.3f ? FLinearColor(0.75f, 0.6f, 0.2f) : FLinearColor(0.8f, 0.1f, 0.05f), Margin, BarY, BarWidth * Fraction, BarHeight);
-	DrawShadowedText(FString::Printf(TEXT("%d"), FMath::CeilToInt32(Health.GetHealth())), FLinearColor::White, Margin, BarY - 50.0f * Scale, TextScale);
+	DrawShadowedText(FString::Printf(TEXT("%d"), FMath::CeilToInt32(Value)), FLinearColor::White, Margin, BarY - 50.0f * Scale, TextScale);
+}
 
-	const UPWWeaponComponent& Weapon = *Soldier.GetWeapon();
-	const FString Ammo = Weapon.IsReloading() ? FString(TEXT("RELOADING")) : FString::Printf(TEXT("%s%d / %d"), Weapon.Regrows() ? TEXT("Spines ") : TEXT(""), Weapon.GetAmmo(), Weapon.GetMagazineSize());
+void APWHUD::DrawAmmo(const FString& Text, float Scale)
+{
+	const float TextScale = 2.0f * Scale;
+	const float Margin = 50.0f * Scale;
 	float Width = 0.0f;
 	float Height = 0.0f;
-	GetTextSize(Ammo, Width, Height, Font, TextScale);
-	DrawShadowedText(Ammo, FLinearColor::White, Canvas->ClipX - Margin - Width, Canvas->ClipY - Margin - Height, TextScale);
+	GetTextSize(Text, Width, Height, GEngine->GetLargeFont(), TextScale);
+	DrawShadowedText(Text, FLinearColor::White, Canvas->ClipX - Margin - Width, Canvas->ClipY - Margin - Height, TextScale);
+}
+
+void APWHUD::DrawRide(const APWCharacter& Soldier, float Scale)
+{
+	const UPWRiderComponent& Rider = *Soldier.GetRider();
+	const APWVehicle& Vehicle = *Rider.GetVehicle();
+	const APWVehicle::FGun& Gun = Vehicle.GetGun(Rider.GetSeat());
+	const double Now = GetWorld()->GetTimeSeconds();
+
+	// Red means that the gun can't point there.
+	DrawCrosshair(Rider.IsInCone() ? FLinearColor(1.0f, 1.0f, 1.0f, 0.85f) : FLinearColor(1.0f, 0.1f, 0.05f, 0.85f), Scale);
+	DrawBar(Vehicle.GetHealth()->GetHealth(), Vehicle.GetHealth()->GetMaxHealth(), Scale);
+	DrawAmmo(FString::Printf(TEXT("%s  %s"), *Gun.Rules.Name, Gun.Local.IsReloading(Now)
+		? TEXT("RELOADING") : *FString::Printf(TEXT("%d / %d"), Gun.Local.Ammo, Gun.Local.MagazineSize)), Scale);
+
+	FString Keys;
+	if (Rider.GetSeat() == 0)
+	{
+		Keys = Vehicle.Flies() ? TEXT("Mouse: steer    WASD: fly    Space, C: up, down    ") : TEXT("W, S: drive    A, D: turn    ");
+	}
+	if (Vehicle.GetSeatCount() > 1)
+	{
+		Keys += Vehicle.FindFreeSeat() == INDEX_NONE ? TEXT("(other seat taken)    ") : TEXT("F: change seat    ");
+	}
+	// Above the health bar, so that nothing covers the vehicle.
+	DrawShadowedText(FString::Printf(TEXT("%s    %sE: get out"), *Vehicle.GetDisplayName(), *Keys), FLinearColor::White, 50.0f * Scale, Canvas->ClipY - 165.0f * Scale, 1.3f * Scale);
+	if (Vehicle.Flies())
+	{
+		DrawShadowedText(FString::Printf(TEXT("%.0f m high"), (Vehicle.GetActorLocation().Z - Vehicle.GetDriveRules().Radius) / 100.0), FLinearColor::White, 370.0f * Scale, Canvas->ClipY - 82.0f * Scale, 1.5f * Scale);
+	}
+}
+
+void APWHUD::DrawStatus(const APWCharacter& Soldier, float Scale)
+{
+	DrawBar(Soldier.GetHealth()->GetHealth(), Soldier.GetHealth()->GetMaxHealth(), Scale);
+	const UPWWeaponComponent& Weapon = *Soldier.GetWeapon();
+	const FString Ammo = Weapon.IsReloading() ? FString(TEXT("RELOADING")) : FString::Printf(TEXT("%s%d / %d"), Weapon.Regrows() ? TEXT("Spines ") : TEXT(""), Weapon.GetAmmo(), Weapon.GetMagazineSize());
+	DrawAmmo(Ammo, Scale);
 }
 
 void APWHUD::DrawDeath(float Scale)
@@ -167,7 +214,7 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 	constexpr double NameDistance = 4000.0;
 	for (TActorIterator<APWCharacter> It(GetWorld()); It; ++It)
 	{
-		if (*It == &Soldier || !It->IsAlive() || GameState->AreEnemies(Soldier, **It))
+		if (*It == &Soldier || !It->IsAlive() || It->IsRiding() || GameState->AreEnemies(Soldier, **It))
 		{
 			continue;
 		}
@@ -182,6 +229,23 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 		if (State && FVector::Dist(It->GetActorLocation(), Soldier.GetActorLocation()) < NameDistance)
 		{
 			DrawTextAt(State->GetPlayerName(), PWFaction::TextColor(Soldier.GetFaction()), Screen.X, Screen.Y - 40.0f * Scale, 1.5f * Scale);
+		}
+	}
+	// Vehicles of this side.
+	constexpr double VehicleNameDistance = 10000.0;
+	for (TActorIterator<APWVehicle> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsAlive() || It->GetFaction() != Soldier.GetFaction() || *It == Soldier.GetRider()->GetVehicle())
+		{
+			continue;
+		}
+		const FVector Screen = Project(It->GetHullCenter() + FVector(0, 0, It->GetHullHalfSize().Z + 120.0));
+		const double Distance = FVector::Dist(It->GetActorLocation(), Soldier.GetActorLocation());
+		if (Screen.Z > 0.0 && Distance < VehicleNameDistance)
+		{
+			const bool bRoom = It->FindFreeSeat() != INDEX_NONE;
+			DrawTextAt(FString::Printf(TEXT("%s%s  %.0f m"), *It->GetDisplayName(), !It->HasCrew() ? TEXT(" (empty)") : bRoom ? TEXT("") : TEXT(" (full)"), Distance / 100.0),
+				PWFaction::TextColor(Soldier.GetFaction()), Screen.X, Screen.Y, 1.3f * Scale);
 		}
 	}
 	// A marker that would land on another one moves down below it.
@@ -220,6 +284,11 @@ void APWHUD::DrawUse(const APWCharacter& Soldier, float Scale)
 	const APWCapturePoint* Point = Soldier.GetUse()->FindPoint();
 	if (!Point)
 	{
+		if (const APWVehicle* Vehicle = Soldier.GetRider()->FindVehicle())
+		{
+			const TCHAR* What = Vehicle->FindFreeSeat() > 0 ? TEXT("be the gunner of") : Vehicle->Flies() ? TEXT("fly") : TEXT("drive");
+			DrawCentredText(FString::Printf(TEXT("Press E to %s the %s"), What, *Vehicle->GetDisplayName()), FLinearColor::White, Canvas->ClipY * 0.62f, 1.4f * Scale);
+		}
 		return;
 	}
 	const bool bBrood = Soldier.GetFaction() == EPWFaction::Brood;

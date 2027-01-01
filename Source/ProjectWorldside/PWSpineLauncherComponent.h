@@ -21,7 +21,7 @@ public:
 	UPWSpineLauncherComponent();
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
-	virtual FVector GetAimPoint(const APWCharacter& Target) const override;
+	virtual FVector GetAimPoint(const AActor& Target) const override;
 
 protected:
 	virtual void ShowOwnShot(const FVector& Origin, const FVector& Direction) override;

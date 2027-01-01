@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 #include "PWCharacter.h"
+#include "PWVehicle.h"
 
 void APWGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -13,6 +14,11 @@ void APWGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 bool APWGameState::AreEnemies(const APWCharacter& A, const APWCharacter& B) const
 {
 	return &A != &B && (bFreeForAll || A.GetFaction() != B.GetFaction());
+}
+
+bool APWGameState::AreEnemies(const APWCharacter& Soldier, const APWVehicle& Vehicle) const
+{
+	return Vehicle.IsAlive() && Vehicle.HasCrew() && Vehicle.GetFaction() != Soldier.GetFaction();
 }
 
 void APWGameState::UpdateServerTimeSeconds()

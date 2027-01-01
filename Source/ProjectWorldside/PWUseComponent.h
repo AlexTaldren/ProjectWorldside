@@ -7,7 +7,7 @@
 class APWCapturePoint;
 class APWCharacter;
 
-/** Lets a soldier hold the use key at a base's console. The server measures how long it is held. */
+/** Lets a soldier hold the use key at a base's console, or press it to get in or out of a vehicle. The server measures how long it is held. */
 UCLASS()
 class UPWUseComponent : public UActorComponent
 {
@@ -21,6 +21,9 @@ public:
 
 	/** For the player who owns this soldier, on their own PC, or for a bot on the server. */
 	void SetHeld(bool bHeld);
+
+	/** What SetHeld was last told. */
+	bool IsHeld() const { return bWantsHeld; }
 
 	/** The console within reach that this soldier can use now, or null. */
 	APWCapturePoint* FindPoint() const;
@@ -43,4 +46,7 @@ private:
 	/** What this PC last asked for, and what the server was last told. */
 	bool bWantsHeld = false;
 	bool bServerHeld = false;
+
+	/** Server only: when this soldier last got in or out of a vehicle. */
+	double LastRideTime = -1000.0;
 };
