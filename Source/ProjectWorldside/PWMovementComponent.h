@@ -22,6 +22,9 @@ public:
 
 	bool IsSprinting() const;
 
+	/** Call it from a soldier's constructor. */
+	void SetSpeeds(float Walk, float Sprint);
+
 	bool bWantsToSprint = false;
 
 	/** Set on death. The body can still fall, but it can't walk. */

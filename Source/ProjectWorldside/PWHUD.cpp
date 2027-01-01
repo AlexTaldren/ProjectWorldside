@@ -3,10 +3,16 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerState.h"
+#include "PWBattlefield.h"
+#include "PWCapturePoint.h"
 #include "PWCharacter.h"
 #include "PWGameMode.h"
+#include "PWGameState.h"
 #include "PWHealthComponent.h"
-#include "PWRifleComponent.h"
+#include "PWUseComponent.h"
+#include "PWWeaponComponent.h"
 
 void APWHUD::ShowHitMarker(bool bKilled)
 {
@@ -14,10 +20,17 @@ void APWHUD::ShowHitMarker(bool bKilled)
 	bHitKilled = bKilled;
 }
 
-void APWHUD::ShowDeath(const FString& InKillerName)
+void APWHUD::ShowDeath(const FString& InKillerName, bool bInByOwnSide)
 {
+	bByOwnSide = bInByOwnSide;
 	DeathTime = GetWorld()->GetTimeSeconds();
 	KillerName = InKillerName;
+}
+
+void APWHUD::ShowTeamKill(const FString& VictimName)
+{
+	TeamKillTime = GetWorld()->GetTimeSeconds();
+	TeamKillVictim = VictimName;
 }
 
 void APWHUD::DrawHUD()
@@ -44,8 +57,12 @@ void APWHUD::DrawHUD()
 		DrawRect(FLinearColor(0.6f, 0.0f, 0.0f, 0.25f * HurtFade), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
 	}
 
+	DrawBases(Scale);
+	DrawWarnings(*Soldier, Scale);
 	if (Soldier->IsAlive())
 	{
+		DrawMarkers(*Soldier, Scale);
+		DrawUse(*Soldier, Scale);
 		DrawCrosshair(Scale);
 		DrawStatus(*Soldier, Scale);
 	}
@@ -96,8 +113,8 @@ void APWHUD::DrawStatus(const APWCharacter& Soldier, float Scale)
 	DrawRect(Fraction > 0.3f ? FLinearColor(0.75f, 0.6f, 0.2f) : FLinearColor(0.8f, 0.1f, 0.05f), Margin, BarY, BarWidth * Fraction, BarHeight);
 	DrawShadowedText(FString::Printf(TEXT("%d"), FMath::CeilToInt32(Health.GetHealth())), FLinearColor::White, Margin, BarY - 50.0f * Scale, TextScale);
 
-	const UPWRifleComponent& Rifle = *Soldier.GetRifle();
-	const FString Ammo = Rifle.IsReloading() ? FString(TEXT("RELOADING")) : FString::Printf(TEXT("%d / %d"), Rifle.GetAmmo(), Rifle.GetMagazineSize());
+	const UPWWeaponComponent& Weapon = *Soldier.GetWeapon();
+	const FString Ammo = Weapon.IsReloading() ? FString(TEXT("RELOADING")) : FString::Printf(TEXT("%s%d / %d"), Weapon.Regrows() ? TEXT("Spines ") : TEXT(""), Weapon.GetAmmo(), Weapon.GetMagazineSize());
 	float Width = 0.0f;
 	float Height = 0.0f;
 	GetTextSize(Ammo, Width, Height, Font, TextScale);
@@ -107,8 +124,144 @@ void APWHUD::DrawStatus(const APWCharacter& Soldier, float Scale)
 void APWHUD::DrawDeath(float Scale)
 {
 	const double SecondsLeft = DeathTime + APWGameMode::RespawnSeconds - GetWorld()->GetTimeSeconds();
-	DrawCentredText(FString::Printf(TEXT("KILLED BY %s"), *KillerName), FLinearColor(1.0f, 0.1f, 0.05f), Canvas->ClipY * 0.4f, 2.0f * Scale);
+	DrawCentredText(FString::Printf(TEXT("KILLED BY %s%s"), *KillerName, bByOwnSide ? TEXT(" (your own side)") : TEXT("")), FLinearColor(1.0f, 0.1f, 0.05f), Canvas->ClipY * 0.4f, 2.0f * Scale);
 	DrawCentredText(FString::Printf(TEXT("Respawning in %d"), FMath::Max(0, FMath::CeilToInt32(SecondsLeft))), FLinearColor::White, Canvas->ClipY * 0.4f + 60.0f * Scale, 1.5f * Scale);
+}
+
+void APWHUD::DrawBases(float Scale)
+{
+	const TArray<APWCapturePoint*> Points = APWCapturePoint::GetAll(GetWorld());
+	const float Width = 210.0f * Scale;
+	const float Height = 34.0f * Scale;
+	const float Gap = 10.0f * Scale;
+	float X = (Canvas->ClipX - Points.Num() * (Width + Gap) + Gap) / 2.0f;
+	const float Y = 24.0f * Scale;
+	for (const APWCapturePoint* Point : Points)
+	{
+		const FPWCaptureState& State = Point->GetState();
+		FLinearColor Color = PWFaction::Color(State.Holder);
+		Color.A = 0.75f;
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f), X - 3.0f * Scale, Y - 3.0f * Scale, Width + 6.0f * Scale, Height + 6.0f * Scale);
+		DrawRect(Color, X, Y, Width, Height);
+		DrawTextAt(Point->GetDisplayName(), FLinearColor::White, X + Width / 2.0f, Y + 4.0f * Scale, 1.2f * Scale);
+		if (State.Attacker != EPWFaction::None)
+		{
+			const float Done = 1.0f - State.SecondsLeft / FPWCaptureState::TimerSeconds(State.Attacker);
+			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), X, Y + Height, Width, 8.0f * Scale);
+			DrawRect(PWFaction::Color(State.Attacker), X, Y + Height, Width * FMath::Clamp(Done, 0.0f, 1.0f), 8.0f * Scale);
+			const FString Text = State.bContested ? FString(TEXT("contested")) : FString::Printf(TEXT("%d"), FMath::CeilToInt32(State.SecondsLeft));
+			DrawTextAt(Text, FLinearColor::White, X + Width / 2.0f, Y + Height + 12.0f * Scale, 1.2f * Scale);
+		}
+		X += Width + Gap;
+	}
+}
+
+void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
+{
+	const APWGameState* GameState = GetWorld()->GetGameState<APWGameState>();
+	if (!GameState || GameState->bFreeForAll)
+	{
+		return;
+	}
+	const FLinearColor Color = PWFaction::Color(Soldier.GetFaction());
+	constexpr double NameDistance = 4000.0;
+	for (TActorIterator<APWCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It == &Soldier || !It->IsAlive() || GameState->AreEnemies(Soldier, **It))
+		{
+			continue;
+		}
+		const FVector Screen = Project(It->GetActorLocation() + FVector(0, 0, 125));
+		if (Screen.Z <= 0.0)
+		{
+			continue; // Behind the camera.
+		}
+		const float Size = 8.0f * Scale;
+		DrawRect(Color, Screen.X - Size / 2.0f, Screen.Y - Size / 2.0f, Size, Size);
+		const APlayerState* State = It->GetPlayerState();
+		if (State && FVector::Dist(It->GetActorLocation(), Soldier.GetActorLocation()) < NameDistance)
+		{
+			DrawTextAt(State->GetPlayerName(), PWFaction::TextColor(Soldier.GetFaction()), Screen.X, Screen.Y - 40.0f * Scale, 1.5f * Scale);
+		}
+	}
+	// A marker that would land on another one moves down below it.
+	const float MarkerWidth = 340.0f * Scale;
+	const float MarkerHeight = 34.0f * Scale;
+	TArray<FVector2D> Placed;
+	for (TActorIterator<APWCapturePoint> It(GetWorld()); It; ++It)
+	{
+		if (!It->CanUse(Soldier.GetFaction()))
+		{
+			continue;
+		}
+		const FVector Screen = Project(It->GetActorLocation() + FVector(0, 0, 400));
+		if (Screen.Z > 0.0)
+		{
+			const TCHAR* What = It->GetState().Holder == Soldier.GetFaction() ? TEXT("DEFEND") : TEXT("TAKE");
+			const double Metres = FVector::Dist2D(It->GetActorLocation(), Soldier.GetActorLocation()) / 100.0;
+			// Below the row of bases, even when the base is up close.
+			FVector2D Spot(Screen.X, FMath::Max(Screen.Y, 110.0 * Scale));
+			for (int32 Index = 0; Index < Placed.Num(); ++Index)
+			{
+				if (FMath::Abs(Placed[Index].X - Spot.X) < MarkerWidth && FMath::Abs(Placed[Index].Y - Spot.Y) < MarkerHeight)
+				{
+					Spot.Y = Placed[Index].Y + MarkerHeight + 1.0;
+					Index = -1; // It may now be on top of another one.
+				}
+			}
+			Placed.Add(Spot);
+			DrawTextAt(FString::Printf(TEXT("%s %s  %.0f m"), What, *It->GetDisplayName(), Metres), FLinearColor::White, Spot.X, Spot.Y, 1.3f * Scale);
+		}
+	}
+}
+
+void APWHUD::DrawUse(const APWCharacter& Soldier, float Scale)
+{
+	const APWCapturePoint* Point = Soldier.GetUse()->FindPoint();
+	if (!Point)
+	{
+		return;
+	}
+	const bool bBrood = Soldier.GetFaction() == EPWFaction::Brood;
+	const bool bOwn = Point->GetState().Holder == Soldier.GetFaction();
+	const TCHAR* What = bOwn ? TEXT("stop the capture of") : bBrood ? TEXT("root into") : TEXT("hack");
+	const float Y = Canvas->ClipY * 0.62f;
+	DrawCentredText(FString::Printf(TEXT("Hold E to %s %s"), What, *Point->GetDisplayName()), FLinearColor::White, Y, 1.4f * Scale);
+	const float Progress = FMath::Clamp(Soldier.GetUse()->GetProgress(), 0.0f, 1.0f);
+	if (Progress > 0.0f)
+	{
+		const float Width = 320.0f * Scale;
+		const float X = (Canvas->ClipX - Width) / 2.0f;
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), X, Y + 44.0f * Scale, Width, 14.0f * Scale);
+		DrawRect(PWFaction::Color(Soldier.GetFaction()), X, Y + 44.0f * Scale, Width * Progress, 14.0f * Scale);
+	}
+}
+
+void APWHUD::DrawWarnings(const APWCharacter& Soldier, float Scale)
+{
+	const APWGameState* GameState = GetWorld()->GetGameState<APWGameState>();
+	if (!GameState || GameState->bFreeForAll)
+	{
+		return;
+	}
+	const FLinearColor Red(1.0f, 0.1f, 0.05f);
+	if (GameState->Winner != EPWFaction::None)
+	{
+		DrawCentredText(FString::Printf(TEXT("%s HOLDS EVERY BASE"), *FString(PWFaction::Name(GameState->Winner)).ToUpper()),
+			PWFaction::TextColor(GameState->Winner), Canvas->ClipY * 0.2f, 2.2f * Scale);
+		DrawCentredText(TEXT("The war starts again in a moment"), FLinearColor::White, Canvas->ClipY * 0.2f + 60.0f * Scale, 1.3f * Scale);
+	}
+	const EPWFaction Home = APWBattlefield::GetHomeAt(Soldier.GetActorLocation());
+	if (Soldier.IsAlive() && Home != EPWFaction::None && Home != Soldier.GetFaction())
+	{
+		DrawCentredText(TEXT("TURN BACK: this is the enemy's home"), Red, Canvas->ClipY * 0.3f, 1.8f * Scale);
+	}
+	if (TeamKillTime >= 0.0 && GetWorld()->GetTimeSeconds() - TeamKillTime < 4.0)
+	{
+		DrawCentredText(FString::Printf(TEXT("You killed %s, who is on your side"), *TeamKillVictim), Red, Canvas->ClipY * 0.72f, 1.4f * Scale);
+	}
+	DrawShadowedText(FString::Printf(TEXT("%s    T: switch sides"), PWFaction::Name(Soldier.GetFaction())), PWFaction::TextColor(Soldier.GetFaction()),
+		50.0f * Scale, 24.0f * Scale, 1.3f * Scale);
 }
 
 void APWHUD::DrawShadowedText(const FString& Text, const FLinearColor& Color, float X, float Y, float Scale)
@@ -119,11 +272,16 @@ void APWHUD::DrawShadowedText(const FString& Text, const FLinearColor& Color, fl
 	DrawText(Text, Color, X, Y, Font, Scale);
 }
 
-void APWHUD::DrawCentredText(const FString& Text, const FLinearColor& Color, float Y, float Scale)
+void APWHUD::DrawTextAt(const FString& Text, const FLinearColor& Color, float CentreX, float Y, float Scale)
 {
 	UFont* Font = GEngine->GetLargeFont();
 	float Width = 0.0f;
 	float Height = 0.0f;
 	GetTextSize(Text, Width, Height, Font, Scale);
-	DrawShadowedText(Text, Color, (Canvas->ClipX - Width) / 2.0f, Y, Scale);
+	DrawShadowedText(Text, Color, CentreX - Width / 2.0f, Y, Scale);
+}
+
+void APWHUD::DrawCentredText(const FString& Text, const FLinearColor& Color, float Y, float Scale)
+{
+	DrawTextAt(Text, Color, Canvas->ClipX / 2.0f, Y, Scale);
 }

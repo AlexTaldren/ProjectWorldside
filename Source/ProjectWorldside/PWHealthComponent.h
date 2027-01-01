@@ -17,6 +17,11 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	/** Call it from an actor's constructor for bodies that heal by themselves, after a time without damage. */
+	void EnableRegeneration(float PerSecond, float DelaySeconds);
+
 	/** Server only. Returns true if this damage was the killing blow. */
 	bool ApplyDamage(float Damage);
 
@@ -35,4 +40,8 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_Health)
 	float Health = MaxHealth;
+
+	float RegenerationPerSecond = 0.0f;
+	float RegenerationDelay = 0.0f;
+	double LastDamageTime = -1000.0;
 };

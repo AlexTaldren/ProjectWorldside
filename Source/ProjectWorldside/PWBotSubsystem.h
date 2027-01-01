@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "PWBotBrain.h"
 #include "PWBotSubsystem.generated.h"
 
 class APWCharacter;
@@ -15,11 +16,12 @@ class APWPlayerController;
  *   -PWBot             turn the bot on
  *   -PWBotSeconds=20   how long to play after joining (0 means until it is closed)
  *   -PWBotFight        hunt and shoot the nearest soldier instead of running around
+ *   -PWBotCapture      play the battle map: take bases and fight the other side
  *   -PWBotEasy         aim badly and fire in short bursts, so that a person has a chance
  *   -PWBotPhotos       take a screenshot every 5 seconds, into Saved/Screenshots
  *   -PWBotTimeout=120  how long to wait for the join before failing
  *
- * It uses the same movement and rifle code as a person, so the server checks it like anyone else.
+ * It uses the same movement and weapon code as a person, so the server checks it like anyone else.
  */
 UCLASS()
 class UPWBotSubsystem : public UGameInstanceSubsystem
@@ -56,6 +58,8 @@ private:
 	float SecondsToNextPhoto = 5.0f;
 	bool bEasy = false;
 	bool bPhotos = false;
+	bool bCapture = false;
+	FPWBotBrain Brain;
 	bool bFight = false;
 	bool bJoined = false;
 	bool bFinished = false;

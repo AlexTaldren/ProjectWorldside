@@ -1,5 +1,6 @@
 #include "PWPlayerController.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputAction.h"
@@ -8,9 +9,11 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "PWCharacter.h"
+#include "PWGameMode.h"
 #include "PWHUD.h"
 #include "PWMovementComponent.h"
-#include "PWRifleComponent.h"
+#include "PWUseComponent.h"
+#include "PWWeaponComponent.h"
 #include "ProjectWorldside.h"
 
 void APWPlayerController::SetupInputComponent()
@@ -40,6 +43,9 @@ void APWPlayerController::SetupInputComponent()
 	Input->BindAction(FireAction, ETriggerEvent::Started, this, &APWPlayerController::PressTrigger);
 	Input->BindAction(FireAction, ETriggerEvent::Completed, this, &APWPlayerController::ReleaseTrigger);
 	Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &APWPlayerController::Reload);
+	Input->BindAction(UseAction, ETriggerEvent::Started, this, &APWPlayerController::StartUse);
+	Input->BindAction(UseAction, ETriggerEvent::Completed, this, &APWPlayerController::StopUse);
+	Input->BindAction(SwitchFactionAction, ETriggerEvent::Started, this, &APWPlayerController::SwitchFaction);
 }
 
 void APWPlayerController::CreateInputBindings()
@@ -57,6 +63,8 @@ void APWPlayerController::CreateInputBindings()
 	CrouchAction = MakeAction(TEXT("CrouchAction"), EInputActionValueType::Boolean);
 	FireAction = MakeAction(TEXT("FireAction"), EInputActionValueType::Boolean);
 	ReloadAction = MakeAction(TEXT("ReloadAction"), EInputActionValueType::Boolean);
+	UseAction = MakeAction(TEXT("UseAction"), EInputActionValueType::Boolean);
+	SwitchFactionAction = MakeAction(TEXT("SwitchFactionAction"), EInputActionValueType::Boolean);
 
 	InputContext = NewObject<UInputMappingContext>(this, TEXT("InputContext"));
 
@@ -85,6 +93,8 @@ void APWPlayerController::CreateInputBindings()
 	InputContext->MapKey(CrouchAction, EKeys::C);
 	InputContext->MapKey(FireAction, EKeys::LeftMouseButton);
 	InputContext->MapKey(ReloadAction, EKeys::R);
+	InputContext->MapKey(UseAction, EKeys::E);
+	InputContext->MapKey(SwitchFactionAction, EKeys::T);
 }
 
 APWCharacter* APWPlayerController::GetSoldier() const
@@ -100,7 +110,7 @@ void APWPlayerController::Move(const FInputActionValue& Value)
 		Soldier->AddMovementInput(Soldier->GetActorForwardVector(), Direction.Y);
 		Soldier->AddMovementInput(Soldier->GetActorRightVector(), Direction.X);
 		// Sprinting only works forwards, and firing stops it.
-		Soldier->GetSoldierMovement()->bWantsToSprint = bSprintHeld && Direction.Y > 0.5 && !Soldier->GetRifle()->IsTriggerHeld();
+		Soldier->GetSoldierMovement()->bWantsToSprint = bSprintHeld && Direction.Y > 0.5 && !Soldier->GetWeapon()->IsTriggerHeld();
 	}
 }
 
@@ -155,7 +165,7 @@ void APWPlayerController::PressTrigger()
 {
 	if (APWCharacter* Soldier = GetSoldier())
 	{
-		Soldier->GetRifle()->SetTriggerHeld(true);
+		Soldier->GetWeapon()->SetTriggerHeld(true);
 	}
 }
 
@@ -163,7 +173,7 @@ void APWPlayerController::ReleaseTrigger()
 {
 	if (APWCharacter* Soldier = GetSoldier())
 	{
-		Soldier->GetRifle()->SetTriggerHeld(false);
+		Soldier->GetWeapon()->SetTriggerHeld(false);
 	}
 }
 
@@ -171,15 +181,52 @@ void APWPlayerController::Reload()
 {
 	if (APWCharacter* Soldier = GetSoldier())
 	{
-		Soldier->GetRifle()->Reload();
+		Soldier->GetWeapon()->Reload();
 	}
 }
 
-void APWPlayerController::ClientKilled_Implementation(const FString& KillerName)
+void APWPlayerController::StartUse()
+{
+	if (APWCharacter* Soldier = GetSoldier())
+	{
+		Soldier->GetUse()->SetHeld(true);
+	}
+}
+
+void APWPlayerController::StopUse()
+{
+	if (APWCharacter* Soldier = GetSoldier())
+	{
+		Soldier->GetUse()->SetHeld(false);
+	}
+}
+
+void APWPlayerController::SwitchFaction()
+{
+	ServerSwitchFaction();
+}
+
+void APWPlayerController::ServerSwitchFaction_Implementation()
+{
+	if (APWGameMode* GameMode = GetWorld()->GetAuthGameMode<APWGameMode>())
+	{
+		GameMode->SwitchFaction(*this);
+	}
+}
+
+void APWPlayerController::ClientKilled_Implementation(const FString& KillerName, bool bByOwnSide)
 {
 	if (APWHUD* HUD = GetHUD<APWHUD>())
 	{
-		HUD->ShowDeath(KillerName);
+		HUD->ShowDeath(KillerName, bByOwnSide);
+	}
+}
+
+void APWPlayerController::ClientKilledOwnSide_Implementation(const FString& VictimName)
+{
+	if (APWHUD* HUD = GetHUD<APWHUD>())
+	{
+		HUD->ShowTeamKill(VictimName);
 	}
 }
 

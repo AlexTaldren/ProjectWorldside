@@ -2,18 +2,23 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "PWFaction.h"
 #include "PWShotMath.h"
 #include "PWCharacter.generated.h"
 
 class UCameraComponent;
-class UMaterialInterface;
 class UPWHealthComponent;
 class UPWMovementComponent;
-class UPWRifleComponent;
+class UPWUseComponent;
+class UPWWeaponComponent;
+class USceneComponent;
 class UStaticMeshComponent;
 
-/** A soldier on foot: first-person camera, health, a rifle, and a placeholder body that only other players see. */
-UCLASS()
+/**
+ * A soldier on foot: first-person camera, health, a weapon, and a placeholder body that only other players see.
+ * Each kind of soldier is a class of its own in PWSoldiers.h, which picks the weapon, speed and looks.
+ */
+UCLASS(Abstract)
 class APWCharacter : public ACharacter
 {
 	GENERATED_BODY()
@@ -22,21 +27,21 @@ public:
 	APWCharacter(const FObjectInitializer& ObjectInitializer);
 
 	virtual void PostInitializeComponents() override;
+	virtual void BeginPlay() override;
 	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 
 	UPWHealthComponent* GetHealth() const { return Health; }
-	UPWRifleComponent* GetRifle() const { return Rifle; }
+	UPWWeaponComponent* GetWeapon() const { return Weapon; }
+	UPWUseComponent* GetUse() const { return Use; }
+	EPWFaction GetFaction() const { return Faction; }
 	UPWMovementComponent* GetSoldierMovement() const;
 	bool IsAlive() const;
-
-	/** Colours the placeholder body. This only changes what this PC shows, so call it on every client. */
-	void SetBodyColor(const FLinearColor& Color);
 
 	/** The end of the barrel: the one the player sees on their own screen, or the one on the body that others see. */
 	FVector GetMuzzleLocation() const;
 
-	/** Server only. Returns true if the damage killed this soldier. */
+	/** Server only. Returns true if the damage killed this soldier. Shooter is null when nobody fired, as in an enemy home. */
 	bool TakeShot(float Damage, AController* Shooter);
 
 	/** Filled in by UPWHitRewindSubsystem on the server. */
@@ -45,9 +50,17 @@ public:
 protected:
 	virtual bool CanJumpInternal_Implementation() const override;
 
+	/** Adds a coloured block to the body that other players see. Call it from a constructor. The body is 180 cm tall, centred on zero. */
+	UStaticMeshComponent* AddBodyBlock(const FName& Name, const FVector& Location, const FVector& SizeInMetres, const FLinearColor& Color);
+
+	/** Sets the size, place and colour of both copies of the weapon. Call it from a constructor. */
+	void ShapeGun(const FVector& SizeInMetres, const FVector& BodyLocation, const FLinearColor& Color);
+
+	/** Fixed for each kind of body, so every PC knows it without being told. */
+	EPWFaction Faction = EPWFaction::None;
+
 private:
 	void HandleDeath();
-	void Paint(UStaticMeshComponent& Part, const FLinearColor& Color);
 
 	/** Fits the camera and the placeholder body to standing, crouching or lying dead. */
 	void UpdatePose();
@@ -55,11 +68,15 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Worldside")
 	TObjectPtr<UCameraComponent> Camera;
 
+	/** Everything that other players see of the body hangs from this. */
 	UPROPERTY(VisibleAnywhere, Category = "Worldside")
-	TObjectPtr<UStaticMeshComponent> PlaceholderBody;
+	TObjectPtr<USceneComponent> Body;
 
 	UPROPERTY()
-	TObjectPtr<UMaterialInterface> PaintMaterial;
+	TArray<TObjectPtr<UStaticMeshComponent>> BodyBlocks;
+
+	TArray<FLinearColor> BodyColors;
+	FLinearColor GunColor = FLinearColor::Gray;
 
 	/** The gun in the player's own view. */
 	UPROPERTY(VisibleAnywhere, Category = "Worldside")
@@ -73,5 +90,8 @@ private:
 	TObjectPtr<UPWHealthComponent> Health;
 
 	UPROPERTY(VisibleAnywhere, Category = "Worldside")
-	TObjectPtr<UPWRifleComponent> Rifle;
+	TObjectPtr<UPWWeaponComponent> Weapon;
+
+	UPROPERTY(VisibleAnywhere, Category = "Worldside")
+	TObjectPtr<UPWUseComponent> Use;
 };

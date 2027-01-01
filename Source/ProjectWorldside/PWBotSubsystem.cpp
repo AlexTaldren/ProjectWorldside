@@ -9,7 +9,7 @@
 #include "Misc/Parse.h"
 #include "PWCharacter.h"
 #include "PWPlayerController.h"
-#include "PWRifleComponent.h"
+#include "PWWeaponComponent.h"
 #include "ProjectWorldside.h"
 
 bool UPWBotSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -23,6 +23,7 @@ void UPWBotSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	FParse::Value(FCommandLine::Get(), TEXT("PWBotSeconds="), PlaySeconds);
 	FParse::Value(FCommandLine::Get(), TEXT("PWBotTimeout="), JoinTimeout);
 	bFight = FParse::Param(FCommandLine::Get(), TEXT("PWBotFight"));
+	bCapture = FParse::Param(FCommandLine::Get(), TEXT("PWBotCapture"));
 	bEasy = FParse::Param(FCommandLine::Get(), TEXT("PWBotEasy"));
 	bPhotos = FParse::Param(FCommandLine::Get(), TEXT("PWBotPhotos"));
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UPWBotSubsystem::Tick));
@@ -86,7 +87,11 @@ bool UPWBotSubsystem::Tick(float DeltaSeconds)
 	if (Soldier && Soldier->IsAlive())
 	{
 		TrackDistance(*Soldier);
-		if (bFight)
+		if (bCapture)
+		{
+			Brain.Tick(*Soldier, DeltaSeconds);
+		}
+		else if (bFight)
 		{
 			Fight(*Soldier, DeltaSeconds);
 		}
@@ -153,12 +158,12 @@ APWCharacter* UPWBotSubsystem::FindNearestTarget(const APWCharacter& Soldier)
 
 void UPWBotSubsystem::Fight(APWCharacter& Soldier, float DeltaSeconds)
 {
-	UPWRifleComponent* Rifle = Soldier.GetRifle();
+	UPWWeaponComponent* Weapon = Soldier.GetWeapon();
 	const APWCharacter* Target = FindNearestTarget(Soldier);
 	AController* Controller = Soldier.GetController();
 	if (!Target || !Controller)
 	{
-		Rifle->SetTriggerHeld(false);
+		Weapon->SetTriggerHeld(false);
 		Wander(Soldier, DeltaSeconds);
 		return;
 	}
@@ -173,13 +178,13 @@ void UPWBotSubsystem::Fight(APWCharacter& Soldier, float DeltaSeconds)
 		SecondsToNextBurst = FMath::FRandRange(1.5f, 2.5f);
 		AimError = FRotator(FMath::FRandRange(-1.5, 1.5), FMath::FRandRange(-2.5, 2.5), 0.0);
 	}
-	Controller->SetControlRotation((Aim - Eye).Rotation() + AimError);
+	Controller->SetControlRotation((Weapon->GetAimPoint(*Target) - Eye).Rotation() + AimError);
 
 	FHitResult Wall;
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWBotSight), false, &Soldier);
 	const bool bBlocked = Soldier.GetWorld()->LineTraceSingleByChannel(Wall, Eye, Aim, ECC_Visibility, Params);
 	const bool bShoot = !bBlocked && FVector::Dist(Eye, Aim) < FiringDistance;
-	Rifle->SetTriggerHeld(bShoot && (!bEasy || SecondsToNextBurst < BurstSeconds));
+	Weapon->SetTriggerHeld(bShoot && (!bEasy || SecondsToNextBurst < BurstSeconds));
 
 	// Step to a random side while shooting, so that the server's check for lag gets a real test, and while something
 	// is in the way. If two bots always stepped the same way, they could circle the same cover for ever.

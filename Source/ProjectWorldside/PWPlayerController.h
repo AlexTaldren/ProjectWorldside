@@ -18,7 +18,11 @@ class APWPlayerController : public APlayerController
 public:
 	/** Tells this player that their soldier died. */
 	UFUNCTION(Client, Reliable)
-	void ClientKilled(const FString& KillerName);
+	void ClientKilled(const FString& KillerName, bool bByOwnSide);
+
+	/** Tells this player that they killed someone on their own side. */
+	UFUNCTION(Client, Reliable)
+	void ClientKilledOwnSide(const FString& VictimName);
 
 	/** Runs on this player's PC when the server confirms that one of their shots hit. */
 	void NotifyHitLanded(bool bKilled);
@@ -43,6 +47,13 @@ private:
 	void PressTrigger();
 	void ReleaseTrigger();
 	void Reload();
+	void StartUse();
+	void StopUse();
+	void SwitchFaction();
+
+	UFUNCTION(Server, Reliable)
+	void ServerSwitchFaction();
+
 	APWCharacter* GetSoldier() const;
 
 	UPROPERTY(Transient)
@@ -68,6 +79,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ReloadAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> UseAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> SwitchFactionAction;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Worldside")
 	float LookSensitivity = 2.5f;
