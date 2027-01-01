@@ -4,15 +4,26 @@
 #include "GameFramework/PlayerController.h"
 #include "PWPlayerController.generated.h"
 
+class APWCharacter;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
 
-/** Turns keyboard and mouse into movement. The key bindings are made in code, so there are no input assets yet. */
+/** Turns keyboard and mouse into movement and shooting. The key bindings are made in code, so there are no input assets yet. */
 UCLASS()
 class APWPlayerController : public APlayerController
 {
 	GENERATED_BODY()
+
+public:
+	/** Tells this player that their soldier died. */
+	UFUNCTION(Client, Reliable)
+	void ClientKilled(const FString& KillerName);
+
+	/** Runs on this player's PC when the server confirms that one of their shots hit. */
+	void NotifyHitLanded(bool bKilled);
+
+	int32 GetHitsLanded() const { return HitsLanded; }
 
 protected:
 	virtual void SetupInputComponent() override;
@@ -24,6 +35,15 @@ private:
 	void Look(const FInputActionValue& Value);
 	void StartJump();
 	void StopJump();
+	void StopMove();
+	void StartSprint() { bSprintHeld = true; }
+	void StopSprint() { bSprintHeld = false; }
+	void StartCrouch();
+	void StopCrouch();
+	void PressTrigger();
+	void ReleaseTrigger();
+	void Reload();
+	APWCharacter* GetSoldier() const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> InputContext;
@@ -37,6 +57,21 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> JumpAction;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> SprintAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> CrouchAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> FireAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ReloadAction;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Worldside")
 	float LookSensitivity = 2.5f;
+
+	int32 HitsLanded = 0;
+	bool bSprintHeld = false;
 };

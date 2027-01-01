@@ -5,7 +5,8 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "PWBotSubsystem.generated.h"
 
-class APawn;
+class APWCharacter;
+class APWPlayerController;
 
 /**
  * Plays the game by itself, for tests. Start a normal client with -PWBot and it joins like a player,
@@ -13,9 +14,12 @@ class APawn;
  *
  *   -PWBot             turn the bot on
  *   -PWBotSeconds=20   how long to play after joining (0 means until it is closed)
+ *   -PWBotFight        hunt and shoot the nearest soldier instead of running around
+ *   -PWBotEasy         aim badly and fire in short bursts, so that a person has a chance
+ *   -PWBotPhotos       take a screenshot every 5 seconds, into Saved/Screenshots
  *   -PWBotTimeout=120  how long to wait for the join before failing
  *
- * It uses the same input path as a person, so the server checks its movement like anyone else's.
+ * It uses the same movement and rifle code as a person, so the server checks it like anyone else.
  */
 UCLASS()
 class UPWBotSubsystem : public UGameInstanceSubsystem
@@ -29,10 +33,14 @@ public:
 
 private:
 	bool Tick(float DeltaSeconds);
-	void Play(APawn& Pawn, float DeltaSeconds);
+	void Wander(APWCharacter& Soldier, float DeltaSeconds);
+	void Fight(APWCharacter& Soldier, float DeltaSeconds);
+	void TrackDistance(const APWCharacter& Soldier);
+	static APWCharacter* FindNearestTarget(const APWCharacter& Soldier);
 	void Finish(bool bPassed, const FString& Reason);
 
 	FTSTicker::FDelegateHandle TickHandle;
+	TWeakObjectPtr<const APWCharacter> LastSoldier;
 	FVector LastLocation = FVector::ZeroVector;
 	double DistanceMoved = 0.0;
 	float PlaySeconds = 20.0f;
@@ -40,6 +48,15 @@ private:
 	float SecondsWaiting = 0.0f;
 	float SecondsPlaying = 0.0f;
 	float SecondsToNextTurn = 0.0f;
+	float SecondsToNextSide = 0.0f;
+	double Side = 1.0;
+	int32 FramesPlaying = 0;
+	FRotator AimError = FRotator::ZeroRotator;
+	float SecondsToNextBurst = 0.0f;
+	float SecondsToNextPhoto = 5.0f;
+	bool bEasy = false;
+	bool bPhotos = false;
+	bool bFight = false;
 	bool bJoined = false;
 	bool bFinished = false;
 };
