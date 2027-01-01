@@ -7,6 +7,7 @@
 #include "PWWeaponComponent.generated.h"
 
 class APWCharacter;
+class APWVehicle;
 
 /**
  * What every hand-held weapon shares: the trigger, ammo, and the server's checks. Each weapon decides what a shot does.
@@ -48,6 +49,9 @@ protected:
 
 	/** On the server: hurts a soldier that a shot hit, and tells the shooter. */
 	void HitSoldier(APWCharacter& Victim, double Distance, double RewindSeconds);
+
+	/** On the server: hurts a vehicle that a shot hit, as far as its armour lets through, and tells the shooter. */
+	void HitVehicle(APWVehicle& Vehicle);
 
 	double Now() const;
 	APWCharacter* GetSoldier() const;

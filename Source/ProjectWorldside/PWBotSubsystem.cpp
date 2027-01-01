@@ -23,7 +23,8 @@ void UPWBotSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	FParse::Value(FCommandLine::Get(), TEXT("PWBotSeconds="), PlaySeconds);
 	FParse::Value(FCommandLine::Get(), TEXT("PWBotTimeout="), JoinTimeout);
 	bFight = FParse::Param(FCommandLine::Get(), TEXT("PWBotFight"));
-	bCapture = FParse::Param(FCommandLine::Get(), TEXT("PWBotCapture"));
+	Brain.bLovesVehicles = FParse::Param(FCommandLine::Get(), TEXT("PWBotVehicles"));
+	bCapture = Brain.bLovesVehicles || FParse::Param(FCommandLine::Get(), TEXT("PWBotCapture"));
 	bEasy = FParse::Param(FCommandLine::Get(), TEXT("PWBotEasy"));
 	bPhotos = FParse::Param(FCommandLine::Get(), TEXT("PWBotPhotos"));
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UPWBotSubsystem::Tick));

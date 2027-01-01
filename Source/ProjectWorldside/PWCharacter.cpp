@@ -7,7 +7,9 @@
 #include "PWGameMode.h"
 #include "PWHealthComponent.h"
 #include "PWMovementComponent.h"
+#include "PWRiderComponent.h"
 #include "PWUseComponent.h"
+#include "PWVehicle.h"
 #include "PWWeaponComponent.h"
 
 APWCharacter::APWCharacter(const FObjectInitializer& ObjectInitializer)
@@ -35,6 +37,7 @@ APWCharacter::APWCharacter(const FObjectInitializer& ObjectInitializer)
 	// Each kind of soldier says which weapon this is.
 	Weapon = CreateDefaultSubobject<UPWWeaponComponent>(TEXT("Weapon"));
 	Use = CreateDefaultSubobject<UPWUseComponent>(TEXT("Use"));
+	Rider = CreateDefaultSubobject<UPWRiderComponent>(TEXT("Rider"));
 }
 
 UStaticMeshComponent* APWCharacter::AddBodyBlock(const FName& Name, const FVector& Location, const FVector& SizeInMetres, const FLinearColor& Color)
@@ -72,6 +75,26 @@ void APWCharacter::PostInitializeComponents()
 	Health->OnDied.AddUObject(this, &APWCharacter::HandleDeath);
 }
 
+void APWCharacter::EndPlay(const EEndPlayReason::Type Reason)
+{
+	// Someone who switches sides or quits leaves their seat to others.
+	if (HasAuthority() && IsRiding())
+	{
+		Rider->GetVehicle()->Leave(*this);
+	}
+	Super::EndPlay(Reason);
+}
+
+void APWCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Super::CalcCamera(DeltaTime, OutResult);
+	if (IsRiding())
+	{
+		OutResult.Rotation = GetControlRotation();
+		OutResult.Location = Rider->GetVehicle()->GetCameraLocation(OutResult.Rotation);
+	}
+}
+
 UPWMovementComponent* APWCharacter::GetSoldierMovement() const
 {
 	return CastChecked<UPWMovementComponent>(GetCharacterMovement());
@@ -80,6 +103,11 @@ UPWMovementComponent* APWCharacter::GetSoldierMovement() const
 bool APWCharacter::IsAlive() const
 {
 	return !Health->IsDead();
+}
+
+bool APWCharacter::IsRiding() const
+{
+	return Rider->IsRiding();
 }
 
 FVector APWCharacter::GetMuzzleLocation() const
@@ -91,7 +119,7 @@ FVector APWCharacter::GetMuzzleLocation() const
 
 bool APWCharacter::TakeShot(float Damage, AController* Shooter)
 {
-	if (!Health->ApplyDamage(Damage))
+	if (IsRiding() || !Health->ApplyDamage(Damage))
 	{
 		return false;
 	}

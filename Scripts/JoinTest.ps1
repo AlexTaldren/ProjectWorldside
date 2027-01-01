@@ -4,6 +4,7 @@
 #   -Fight      the bots shoot at each other, and the test also needs a kill and a respawn
 #   -Brood      like -Fight, but with Brood Warriors and spines instead of rifles
 #   -Capture    the bots play the battle map, and the test also needs a base to be taken
+#   -Vehicles   like -Capture, but the bots drive and fly, and the test needs a vehicle to be entered and one to be hit
 #   -Lag 100    delays everything the bots send by 100 ms, to test the server's lag correction
 param(
     [int]$Bots = 2,
@@ -11,6 +12,7 @@ param(
     [switch]$Fight,
     [switch]$Brood,
     [switch]$Capture,
+    [switch]$Vehicles,
     [int]$Lag = 0,
     [int]$Port = 7777,
     [int]$TimeoutSeconds = 300,
@@ -19,13 +21,15 @@ param(
 . (Join-Path $PSScriptRoot 'Common.ps1')
 
 if ($Brood) { $Fight = $true }
+if ($Vehicles) { $Capture = $true }
 if ($Fight -and $Capture) { throw 'Choose either a fight or -Capture.' }
-$testName = if ($Capture) { 'CAPTURE TEST' } elseif ($Fight) { 'SHOOT TEST' } else { 'JOIN TEST' }
+$testName = if ($Vehicles) { 'VEHICLE TEST' } elseif ($Capture) { 'CAPTURE TEST' } elseif ($Fight) { 'SHOOT TEST' } else { 'JOIN TEST' }
 if ($Seconds -le 0) { $Seconds = if ($Capture) { 150 } elseif ($Fight) { 60 } else { 20 } }
 if ($Fight -and $Bots -lt 2) { throw 'A fight needs at least 2 bots.' }
 $botOptions = "-PWBot -PWBotSeconds=$Seconds -PWBotTimeout=$TimeoutSeconds"
 if ($Fight) { $botOptions += ' -PWBotFight' }
-if ($Capture) { $botOptions += ' -PWBotCapture' }
+if ($Vehicles) { $botOptions += ' -PWBotVehicles -LogCmds="LogWorldside Verbose"' }
+elseif ($Capture) { $botOptions += ' -PWBotCapture' }
 if ($Lag -gt 0) { $botOptions += " -PktLag=$Lag" }
 
 $engine = Find-Engine $EnginePath
@@ -104,6 +108,20 @@ try {
         $events = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern 'LogWorldside: (Display: )?((CAPTURE|POINT|WAR) [A-Z ]+: .*)$' -CaseSensitive)
         foreach ($event in $events) { Write-Host "  $($event.Matches[0].Groups[2].Value)" }
         $fightWorked = @($events | Where-Object { $_.Line -cmatch 'POINT TAKEN: ' }).Count -gt 0
+    }
+    if ($Vehicles) {
+        $counts = @{}
+        foreach ($tag in 'ENTERED', 'HIT', 'DESTROYED') {
+            $counts[$tag] = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern "VEHICLE ${tag}: " -CaseSensitive).Count
+        }
+        Write-Host "Vehicles were entered $($counts['ENTERED']) times, hit $($counts['HIT']) times and destroyed $($counts['DESTROYED']) times."
+        foreach ($i in 1..$Bots) {
+            $log = Join-Path $logs "Bot$i.log"
+            if (-not (Test-Path $log)) { continue }
+            $jumps = @(Select-String -Path $log -Pattern 'VEHICLE CORRECTED by (\d+) cm' | ForEach-Object { [int]$_.Matches[0].Groups[1].Value })
+            if ($jumps.Count -gt 0) { Write-Host "Bot ${i}: the server corrected its driving $($jumps.Count) times, by up to $(($jumps | Measure-Object -Maximum).Maximum) cm." }
+        }
+        $fightWorked = $counts['ENTERED'] -gt 0 -and $counts['HIT'] -gt 0
     }
 }
 catch {

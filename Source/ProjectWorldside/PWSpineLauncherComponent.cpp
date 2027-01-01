@@ -83,7 +83,7 @@ bool UPWSpineLauncherComponent::Advance(FSpine& Spine)
 		Spine.Velocity.Z -= Gravity * Step;
 
 		const FPWShotResult Shot = Hits->TraceShot(*GetSoldier(), Spine.Position, Direction, Distance, Spine.Time);
-		const bool bStopped = Shot.Victim || FVector::DistSquared(Shot.End, Spine.Position + Move) > 1.0;
+		const bool bStopped = Shot.Victim || Shot.Vehicle || FVector::DistSquared(Shot.End, Spine.Position + Move) > 1.0;
 		if (!Spine.bReal)
 		{
 			DrawDebugLine(GetWorld(), Spine.Position, Shot.End, FColor(255, 120, 20), false, 0.05f, 0, 3.0f);
@@ -95,6 +95,10 @@ bool UPWSpineLauncherComponent::Advance(FSpine& Spine)
 		else if (Shot.Victim)
 		{
 			HitSoldier(*Shot.Victim, FVector::Dist(Spine.Start, Shot.End), Now() - Spine.Time);
+		}
+		else if (Shot.Vehicle)
+		{
+			HitVehicle(*Shot.Vehicle);
 		}
 		if (bStopped)
 		{

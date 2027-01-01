@@ -49,6 +49,10 @@ void UPWRifleComponent::LaunchShot(const FVector& Origin, const FVector& Directi
 	{
 		HitSoldier(*Shot.Victim, FVector::Dist(Origin, Shot.End), Now() - CheckTime);
 	}
+	else if (Shot.Vehicle)
+	{
+		HitVehicle(*Shot.Vehicle);
+	}
 }
 
 void UPWRifleComponent::MulticastShot_Implementation(FVector_NetQuantize End)

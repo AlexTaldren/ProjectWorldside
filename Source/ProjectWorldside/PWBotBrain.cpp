@@ -9,20 +9,37 @@
 #include "PWCharacter.h"
 #include "PWGameState.h"
 #include "PWMovementComponent.h"
+#include "PWRiderComponent.h"
 #include "PWUseComponent.h"
+#include "PWVehicle.h"
 #include "PWWeaponComponent.h"
 
 namespace
 {
 	constexpr double SightDistance = 7000.0;
 	constexpr float TurnDegreesPerSecond = 270.0f;
+}
 
-	bool CanSee(const APWCharacter& Soldier, const APWCharacter& Other)
+bool FPWBotBrain::IsBlocked(const APWCharacter& Soldier, const FVector& From, const FVector& To, const AActor* Ignore)
+{
+	FHitResult Wall;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PWBotSight), false, &Soldier);
+	Params.AddIgnoredActor(Ignore);
+	if (Soldier.IsRiding())
 	{
-		FHitResult Wall;
-		const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWBotSight), false, &Soldier);
-		return !Soldier.GetWorld()->LineTraceSingleByChannel(Wall, Soldier.GetPawnViewLocation(), Other.GetActorLocation(), ECC_Visibility, Params);
+		Params.AddIgnoredActor(Soldier.GetRider()->GetVehicle());
 	}
+	return Soldier.GetWorld()->LineTraceSingleByChannel(Wall, From, To, ECC_Visibility, Params);
+}
+
+bool FPWBotBrain::IsTargetAlive(const AActor* Target)
+{
+	if (const APWVehicle* Vehicle = Cast<APWVehicle>(Target))
+	{
+		return Vehicle->IsAlive() && Vehicle->HasCrew();
+	}
+	const APWCharacter* Other = Cast<APWCharacter>(Target);
+	return Other && Other->IsAlive() && !Other->IsRiding();
 }
 
 void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
@@ -33,7 +50,11 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 	}
 	if (LastSoldier.Get() != &Soldier)
 	{
+		const bool bKeepLovesVehicles = bLovesVehicles;
 		*this = FPWBotBrain();
+		bLovesVehicles = bKeepLovesVehicles;
+		bWantsVehicle = bLovesVehicles || FMath::RandBool();
+		OrbitAngle = FMath::FRandRange(0.0, 360.0);
 		LastSoldier = &Soldier;
 		StuckCheckLocation = Soldier.GetActorLocation();
 	}
@@ -46,14 +67,19 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 		Think(Soldier);
 	}
 
-	const APWCharacter* Enemy = Target.Get();
-	if (Enemy && !Enemy->IsAlive())
+	if (Soldier.IsRiding())
 	{
-		Enemy = nullptr;
+		TickInVehicle(Soldier, *Soldier.GetRider()->GetVehicle(), DeltaSeconds);
+		return;
 	}
+
+	const AActor* Enemy = IsTargetAlive(Target.Get()) ? Target.Get() : nullptr;
 	const APWCapturePoint* Base = Goal.Get();
 	const bool bAtConsole = Base && Soldier.GetUse()->FindPoint() == Base;
-	Soldier.GetUse()->SetHeld(bAtConsole);
+	// Get in with a fresh press of the key, as a person would. At a console, holding it does something else.
+	APWVehicle* Vehicle = Ride.Get();
+	const bool bAtVehicle = !bAtConsole && Vehicle && Soldier.GetRider()->FindVehicle() == Vehicle;
+	Soldier.GetUse()->SetHeld(bAtConsole || (bAtVehicle && !Soldier.GetUse()->IsHeld()));
 
 	if (Enemy)
 	{
@@ -74,7 +100,11 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 		// Go to the console if there is something to do there. Otherwise guard the base.
 		Destination = Base->GetActorLocation() + (Base->CanUse(Soldier.GetFaction()) ? FVector::ZeroVector : GuardOffset);
 	}
-	const double Near = Base && Base->CanUse(Soldier.GetFaction()) ? APWCapturePoint::UseRange * 0.7 : 300.0;
+	if (Vehicle && !bAtConsole)
+	{
+		Destination = Vehicle->GetActorLocation();
+	}
+	const double Near = Vehicle ? 100.0 : Base && Base->CanUse(Soldier.GetFaction()) ? APWCapturePoint::UseRange * 0.7 : 300.0;
 	const bool bWalking = FVector::Dist2D(Destination, Soldier.GetActorLocation()) > Near;
 	Soldier.GetSoldierMovement()->bWantsToSprint = bWalking && !Enemy;
 	if (bWalking)
@@ -89,8 +119,13 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 
 void FPWBotBrain::Think(APWCharacter& Soldier)
 {
-	Target = FindTarget(Soldier);
+	Target = FindTarget(Soldier, Soldier.IsRiding() ? SightDistance * 2.0 : SightDistance);
+	Ride = Soldier.IsRiding() ? nullptr : ChooseVehicle(Soldier);
+	ChooseGoal(Soldier);
+}
 
+void FPWBotBrain::ChooseGoal(const APWCharacter& Soldier)
+{
 	// Keep a goal for a while. Pick another when the time is up, or when this base is safe and there is nothing left to do.
 	const EPWFaction Faction = Soldier.GetFaction();
 	const APWCapturePoint* Current = Goal.Get();
@@ -119,15 +154,33 @@ void FPWBotBrain::Think(APWCharacter& Soldier)
 	Goal = Best;
 }
 
-APWCharacter* FPWBotBrain::FindTarget(const APWCharacter& Soldier)
+AActor* FPWBotBrain::FindTarget(const APWCharacter& Soldier, double Distance)
 {
 	const APWGameState* GameState = Soldier.GetWorld()->GetGameState<APWGameState>();
-	APWCharacter* Nearest = nullptr;
-	double NearestSquared = SightDistance * SightDistance;
+	AActor* Nearest = nullptr;
+	double NearestSquared = Distance * Distance;
+	// From inside a vehicle, look from its roof.
+	const FVector Eye = Soldier.IsRiding()
+		? Soldier.GetRider()->GetVehicle()->GetHullCenter() + FVector(0, 0, Soldier.GetRider()->GetVehicle()->GetHullHalfSize().Z)
+		: Soldier.GetPawnViewLocation();
 	for (TActorIterator<APWCharacter> It(Soldier.GetWorld()); It; ++It)
 	{
 		const double Squared = FVector::DistSquared(It->GetActorLocation(), Soldier.GetActorLocation());
-		if (Squared < NearestSquared && It->IsAlive() && GameState && GameState->AreEnemies(Soldier, **It) && CanSee(Soldier, **It))
+		if (Squared < NearestSquared && It->IsAlive() && !It->IsRiding() && GameState && GameState->AreEnemies(Soldier, **It)
+			&& !IsBlocked(Soldier, Eye, It->GetActorLocation(), *It))
+		{
+			NearestSquared = Squared;
+			Nearest = *It;
+		}
+	}
+	// A rifle does little to a vehicle, so soldiers on foot prefer other soldiers. Crews prefer vehicles.
+	constexpr double OnFoot = 2.0;
+	constexpr double InVehicle = 0.6;
+	const double Reluctance = FMath::Square(Soldier.IsRiding() ? InVehicle : OnFoot);
+	for (TActorIterator<APWVehicle> It(Soldier.GetWorld()); It; ++It)
+	{
+		const double Squared = FVector::DistSquared(It->GetHullCenter(), Soldier.GetActorLocation()) * Reluctance;
+		if (Squared < NearestSquared && GameState && GameState->AreEnemies(Soldier, **It) && !IsBlocked(Soldier, Eye, It->GetHullCenter(), *It))
 		{
 			NearestSquared = Squared;
 			Nearest = *It;
@@ -143,7 +196,7 @@ void FPWBotBrain::Aim(APWCharacter& Soldier, const FVector& At, float DeltaSecon
 	Controller->SetControlRotation(FMath::RInterpConstantTo(Controller->GetControlRotation(), Wanted, DeltaSeconds, TurnDegreesPerSecond));
 }
 
-void FPWBotBrain::Shoot(APWCharacter& Soldier, const APWCharacter& Enemy, float DeltaSeconds)
+void FPWBotBrain::Shoot(APWCharacter& Soldier, const AActor& Enemy, float DeltaSeconds)
 {
 	SecondsToNewAim -= DeltaSeconds;
 	if (SecondsToNewAim <= 0.0f)
@@ -181,7 +234,7 @@ void FPWBotBrain::Shoot(APWCharacter& Soldier, const APWCharacter& Enemy, float 
 	{
 		const FVector ToFriend = It->GetActorLocation() - Eye;
 		const double Along = FVector::DotProduct(ToFriend, Forward);
-		if (*It != &Soldier && It->IsAlive() && !GameState->AreEnemies(Soldier, **It) && Along > 0.0 && Along < Distance
+		if (*It != &Soldier && It->IsAlive() && !It->IsRiding() && !GameState->AreEnemies(Soldier, **It) && Along > 0.0 && Along < Distance
 			&& FVector::DistSquared2D(ToFriend, Forward * Along) < FMath::Square(90.0))
 		{
 			bFriendInTheWay = true;
@@ -189,7 +242,7 @@ void FPWBotBrain::Shoot(APWCharacter& Soldier, const APWCharacter& Enemy, float 
 		}
 	}
 	const bool bOnTarget = FVector::DotProduct(Forward, (At - Eye).GetSafeNormal()) > FMath::Cos(FMath::DegreesToRadians(6.0));
-	Soldier.GetWeapon()->SetTriggerHeld(bBurst && bOnTarget && !bFriendInTheWay && CanSee(Soldier, Enemy));
+	Soldier.GetWeapon()->SetTriggerHeld(bBurst && bOnTarget && !bFriendInTheWay && !IsBlocked(Soldier, Eye, Enemy.GetActorLocation(), &Enemy));
 }
 
 void FPWBotBrain::Walk(APWCharacter& Soldier, const FVector& Destination, float DeltaSeconds)
@@ -226,7 +279,11 @@ void FPWBotBrain::Walk(APWCharacter& Soldier, const FVector& Destination, float 
 	{
 		const FVector Try = Straight.RotateAngleAxis(Angle * Side, FVector::UpVector);
 		FHitResult Wall;
-		const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWBotWalk), false, &Soldier);
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(PWBotWalk), false, &Soldier);
+		if (Ride.IsValid())
+		{
+			Params.AddIgnoredActor(Ride.Get()); // Walk right up to it.
+		}
 		if (!Soldier.GetWorld()->SweepSingleByChannel(Wall, Location, Location + Try * LookAhead, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(40.0f), Params))
 		{
 			Direction = Try;
@@ -234,7 +291,7 @@ void FPWBotBrain::Walk(APWCharacter& Soldier, const FVector& Destination, float 
 		}
 	}
 	Soldier.AddMovementInput(Direction);
-	if (!Target.IsValid() || !Target->IsAlive())
+	if (!IsTargetAlive(Target.Get()))
 	{
 		AimError = FRotator::ZeroRotator;
 		SecondsToNewAim = 0.0f;

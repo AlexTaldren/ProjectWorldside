@@ -7,6 +7,7 @@
 #include "PWGameState.generated.h"
 
 class APWCharacter;
+class APWVehicle;
 
 /**
  * Keeps every client's idea of the server clock close to the truth, because shots are checked against it.
@@ -24,6 +25,9 @@ public:
 
 	/** Whether these two soldiers should fight. In the test arena everyone should. */
 	bool AreEnemies(const APWCharacter& A, const APWCharacter& B) const;
+
+	/** Whether this soldier should shoot at that vehicle. Empty ones are left alone. */
+	bool AreEnemies(const APWCharacter& Soldier, const APWVehicle& Vehicle) const;
 
 	/** True in the test arena, which has no sides and no bases. */
 	UPROPERTY(Replicated)

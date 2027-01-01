@@ -17,6 +17,7 @@ class APWPlayerController;
  *   -PWBotSeconds=20   how long to play after joining (0 means until it is closed)
  *   -PWBotFight        hunt and shoot the nearest soldier instead of running around
  *   -PWBotCapture      play the battle map: take bases and fight the other side
+ *   -PWBotVehicles     like -PWBotCapture, but always look for a vehicle to drive, fly or crew
  *   -PWBotEasy         aim badly and fire in short bursts, so that a person has a chance
  *   -PWBotPhotos       take a screenshot every 5 seconds, into Saved/Screenshots
  *   -PWBotTimeout=120  how long to wait for the join before failing

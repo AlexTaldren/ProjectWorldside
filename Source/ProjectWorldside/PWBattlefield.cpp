@@ -6,6 +6,8 @@
 #include "PWCapturePoint.h"
 #include "PWDaylight.h"
 #include "PWSpawnSpot.h"
+#include "PWVehiclePad.h"
+#include "PWVehicles.h"
 
 APWBattlefield::APWBattlefield()
 {
@@ -94,6 +96,35 @@ EPWFaction APWBattlefield::GetHomeAt(const FVector& Location)
 	return Location.X < -HomeLine ? EPWFaction::Compact : Location.X > HomeLine ? EPWFaction::Brood : EPWFaction::None;
 }
 
+FVector APWBattlefield::KeepInside(const FVector& Location, double Margin)
+{
+	const double Edge = Margin + 50.0; // The edge walls are a metre thick.
+	return FVector(
+		FMath::Clamp(Location.X, -HalfLength + Edge, HalfLength - Edge),
+		FMath::Clamp(Location.Y, -HalfWidth + Edge, HalfWidth - Edge),
+		FMath::Min(Location.Z, Ceiling));
+}
+
+void APWBattlefield::SpawnVehiclePads()
+{
+	for (const double Side : { -1.0, 1.0 })
+	{
+		const FRotator FacingMiddle(0.0, Side > 0.0 ? 180.0 : 0.0, 0.0);
+		const bool bCompact = GetHomeAt(FVector(Side * HalfLength, 0.0, 0.0)) == EPWFaction::Compact;
+		const auto AddPad = [&](double X, double Y, TSubclassOf<APWVehicle> VehicleClass)
+		{
+			APWVehiclePad* Pad = GetWorld()->SpawnActor<APWVehiclePad>(FVector(Side * X, Y, 0.0), FacingMiddle);
+			Pad->SetUp(bCompact ? EPWFaction::Compact : EPWFaction::Brood, VehicleClass);
+		};
+		for (const double Flank : { -1.0, 1.0 })
+		{
+			// Ground vehicles stand in line with the outer gates, and flyers closer to where soldiers appear.
+			AddPad(17300.0, Flank * 6000.0, bCompact ? TSubclassOf<APWVehicle>(APWTank::StaticClass()) : TSubclassOf<APWVehicle>(APWSiegeBeast::StaticClass()));
+			AddPad(18300.0, Flank * 3900.0, bCompact ? TSubclassOf<APWVehicle>(APWGunship::StaticClass()) : TSubclassOf<APWVehicle>(APWWyrm::StaticClass()));
+		}
+	}
+}
+
 void APWBattlefield::SpawnBases()
 {
 	UWorld* World = GetWorld();
@@ -139,4 +170,5 @@ void APWBattlefield::SpawnBases()
 			Spot->HomeOf = GetHomeAt(Location);
 		}
 	}
+	SpawnVehiclePads();
 }

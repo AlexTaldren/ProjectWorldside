@@ -19,6 +19,8 @@
 #include "PWSoldiers.h"
 #include "PWSpawnSpot.h"
 #include "PWTestArena.h"
+#include "PWHealthComponent.h"
+#include "PWVehicle.h"
 #include "ProjectWorldside.h"
 #include "TimerManager.h"
 
@@ -227,6 +229,10 @@ AActor* APWGameMode::ChooseBattleStart(AController* Player)
 				bBlocked = Distance < 80.0 || (Spot->Point && Soldier->GetFaction() != Faction && Distance < TooClose);
 			}
 		}
+		for (TActorIterator<APWVehicle> Vehicle(World); Vehicle && !bBlocked; ++Vehicle)
+		{
+			bBlocked = Vehicle->DistanceToHull(Location) < 100.0;
+		}
 		if (!bBlocked && Score < BestScore)
 		{
 			BestScore = Score;
@@ -403,9 +409,18 @@ void APWGameMode::DefendHomes()
 	for (TActorIterator<APWCharacter> It(GetWorld()); It; ++It)
 	{
 		const EPWFaction Home = APWBattlefield::GetHomeAt(It->GetActorLocation());
-		if (Home != EPWFaction::None && Home != It->GetFaction() && It->IsAlive())
+		if (Home != EPWFaction::None && Home != It->GetFaction() && It->IsAlive() && !It->IsRiding())
 		{
 			It->TakeShot(DamagePerHit, nullptr);
+		}
+	}
+	constexpr float SharePerHit = 0.1f;
+	for (TActorIterator<APWVehicle> It(GetWorld()); It; ++It)
+	{
+		const EPWFaction Home = APWBattlefield::GetHomeAt(It->GetActorLocation());
+		if (Home != EPWFaction::None && Home != It->GetFaction() && It->IsAlive())
+		{
+			It->TakeShot(SharePerHit * It->GetHealth()->GetMaxHealth(), nullptr);
 		}
 	}
 }

@@ -9,6 +9,7 @@
 class UCameraComponent;
 class UPWHealthComponent;
 class UPWMovementComponent;
+class UPWRiderComponent;
 class UPWUseComponent;
 class UPWWeaponComponent;
 class USceneComponent;
@@ -28,15 +29,21 @@ public:
 
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 
 	UPWHealthComponent* GetHealth() const { return Health; }
 	UPWWeaponComponent* GetWeapon() const { return Weapon; }
 	UPWUseComponent* GetUse() const { return Use; }
+	UPWRiderComponent* GetRider() const { return Rider; }
 	EPWFaction GetFaction() const { return Faction; }
 	UPWMovementComponent* GetSoldierMovement() const;
 	bool IsAlive() const;
+
+	/** Whether this soldier is inside a vehicle. Then they are hidden, and nothing can hurt them but the loss of the vehicle. */
+	bool IsRiding() const;
 
 	/** The end of the barrel: the one the player sees on their own screen, or the one on the body that others see. */
 	FVector GetMuzzleLocation() const;
@@ -94,4 +101,7 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Worldside")
 	TObjectPtr<UPWUseComponent> Use;
+
+	UPROPERTY(VisibleAnywhere, Category = "Worldside")
+	TObjectPtr<UPWRiderComponent> Rider;
 };

@@ -7,7 +7,7 @@
  * Times are in seconds and distances in centimetres, like the rest of Unreal.
  */
 
-/** Where one soldier was over the last moments. The server uses it to check a shot against what the shooter saw. */
+/** Where one soldier or vehicle was over the last moments. The server uses it to check a shot against what the shooter saw. */
 struct FPWHitHistory
 {
 	struct FSample
@@ -15,13 +15,16 @@ struct FPWHitHistory
 		double Time = 0.0;
 		FVector Center = FVector::ZeroVector;
 		double HalfHeight = 0.0;
+
+		/** Which way a vehicle faced, in degrees. Soldiers are round, so theirs is not recorded. */
+		double Yaw = 0.0;
 	};
 
 	/** 64 samples at least 10 ms apart reach back 0.64 seconds or more. */
 	static constexpr int32 Capacity = 64;
 	static constexpr double MinSpacing = 0.01;
 
-	void Add(double Time, const FVector& Center, double HalfHeight)
+	void Add(double Time, const FVector& Center, double HalfHeight, double Yaw = 0.0)
 	{
 		if (Count > 0 && Time - Newest(0).Time < MinSpacing)
 		{
@@ -31,6 +34,7 @@ struct FPWHitHistory
 		Samples[Next].Time = Time;
 		Samples[Next].Center = Center;
 		Samples[Next].HalfHeight = HalfHeight;
+		Samples[Next].Yaw = Yaw;
 		if (Count < Capacity)
 		{
 			++Count;
@@ -57,6 +61,7 @@ struct FPWHitHistory
 					Out.Time = Time;
 					Out.Center = Older.Center + (Newer.Center - Older.Center) * Alpha;
 					Out.HalfHeight = Older.HalfHeight + (Newer.HalfHeight - Older.HalfHeight) * Alpha;
+					Out.Yaw = Older.Yaw + FRotator::NormalizeAxis(Newer.Yaw - Older.Yaw) * Alpha;
 				}
 				return true;
 			}

@@ -12,6 +12,7 @@
 #include "PWGameMode.h"
 #include "PWHUD.h"
 #include "PWMovementComponent.h"
+#include "PWRiderComponent.h"
 #include "PWUseComponent.h"
 #include "PWWeaponComponent.h"
 #include "ProjectWorldside.h"
@@ -46,6 +47,7 @@ void APWPlayerController::SetupInputComponent()
 	Input->BindAction(UseAction, ETriggerEvent::Started, this, &APWPlayerController::StartUse);
 	Input->BindAction(UseAction, ETriggerEvent::Completed, this, &APWPlayerController::StopUse);
 	Input->BindAction(SwitchFactionAction, ETriggerEvent::Started, this, &APWPlayerController::SwitchFaction);
+	Input->BindAction(SwapSeatAction, ETriggerEvent::Started, this, &APWPlayerController::SwapSeat);
 }
 
 void APWPlayerController::CreateInputBindings()
@@ -65,6 +67,7 @@ void APWPlayerController::CreateInputBindings()
 	ReloadAction = MakeAction(TEXT("ReloadAction"), EInputActionValueType::Boolean);
 	UseAction = MakeAction(TEXT("UseAction"), EInputActionValueType::Boolean);
 	SwitchFactionAction = MakeAction(TEXT("SwitchFactionAction"), EInputActionValueType::Boolean);
+	SwapSeatAction = MakeAction(TEXT("SwapSeatAction"), EInputActionValueType::Boolean);
 
 	InputContext = NewObject<UInputMappingContext>(this, TEXT("InputContext"));
 
@@ -95,6 +98,7 @@ void APWPlayerController::CreateInputBindings()
 	InputContext->MapKey(ReloadAction, EKeys::R);
 	InputContext->MapKey(UseAction, EKeys::E);
 	InputContext->MapKey(SwitchFactionAction, EKeys::T);
+	InputContext->MapKey(SwapSeatAction, EKeys::F);
 }
 
 APWCharacter* APWPlayerController::GetSoldier() const
@@ -102,8 +106,19 @@ APWCharacter* APWPlayerController::GetSoldier() const
 	return GetPawn<APWCharacter>();
 }
 
+UPWRiderComponent* APWPlayerController::GetRider() const
+{
+	const APWCharacter* Soldier = GetSoldier();
+	return Soldier && Soldier->IsRiding() ? Soldier->GetRider() : nullptr;
+}
+
 void APWPlayerController::Move(const FInputActionValue& Value)
 {
+	if (UPWRiderComponent* Rider = GetRider())
+	{
+		Rider->SetDrive(Value.Get<FVector2D>().Y, Value.Get<FVector2D>().X);
+		return;
+	}
 	if (APWCharacter* Soldier = GetSoldier())
 	{
 		const FVector2D Direction = Value.Get<FVector2D>();
@@ -116,6 +131,11 @@ void APWPlayerController::Move(const FInputActionValue& Value)
 
 void APWPlayerController::StopMove()
 {
+	if (UPWRiderComponent* Rider = GetRider())
+	{
+		Rider->SetDrive(0.0, 0.0);
+		return;
+	}
 	if (APWCharacter* Soldier = GetSoldier())
 	{
 		Soldier->GetSoldierMovement()->bWantsToSprint = false;
@@ -131,6 +151,11 @@ void APWPlayerController::Look(const FInputActionValue& Value)
 
 void APWPlayerController::StartJump()
 {
+	if (UPWRiderComponent* Rider = GetRider())
+	{
+		Rider->SetClimb(1.0);
+		return;
+	}
 	if (APWCharacter* Soldier = GetSoldier())
 	{
 		Soldier->Jump();
@@ -139,6 +164,11 @@ void APWPlayerController::StartJump()
 
 void APWPlayerController::StopJump()
 {
+	if (UPWRiderComponent* Rider = GetRider())
+	{
+		Rider->SetClimb(0.0);
+		return;
+	}
 	if (APWCharacter* Soldier = GetSoldier())
 	{
 		Soldier->StopJumping();
@@ -147,6 +177,11 @@ void APWPlayerController::StopJump()
 
 void APWPlayerController::StartCrouch()
 {
+	if (UPWRiderComponent* Rider = GetRider())
+	{
+		Rider->SetClimb(-1.0);
+		return;
+	}
 	if (APWCharacter* Soldier = GetSoldier())
 	{
 		Soldier->Crouch();
@@ -155,6 +190,11 @@ void APWPlayerController::StartCrouch()
 
 void APWPlayerController::StopCrouch()
 {
+	if (UPWRiderComponent* Rider = GetRider())
+	{
+		Rider->SetClimb(0.0);
+		return;
+	}
 	if (APWCharacter* Soldier = GetSoldier())
 	{
 		Soldier->UnCrouch();
@@ -163,6 +203,11 @@ void APWPlayerController::StopCrouch()
 
 void APWPlayerController::PressTrigger()
 {
+	if (UPWRiderComponent* Rider = GetRider())
+	{
+		Rider->SetTriggerHeld(true);
+		return;
+	}
 	if (APWCharacter* Soldier = GetSoldier())
 	{
 		Soldier->GetWeapon()->SetTriggerHeld(true);
@@ -171,6 +216,11 @@ void APWPlayerController::PressTrigger()
 
 void APWPlayerController::ReleaseTrigger()
 {
+	if (UPWRiderComponent* Rider = GetRider())
+	{
+		Rider->SetTriggerHeld(false);
+		return;
+	}
 	if (APWCharacter* Soldier = GetSoldier())
 	{
 		Soldier->GetWeapon()->SetTriggerHeld(false);
@@ -179,6 +229,11 @@ void APWPlayerController::ReleaseTrigger()
 
 void APWPlayerController::Reload()
 {
+	if (UPWRiderComponent* Rider = GetRider())
+	{
+		Rider->Reload();
+		return;
+	}
 	if (APWCharacter* Soldier = GetSoldier())
 	{
 		Soldier->GetWeapon()->Reload();
@@ -198,6 +253,14 @@ void APWPlayerController::StopUse()
 	if (APWCharacter* Soldier = GetSoldier())
 	{
 		Soldier->GetUse()->SetHeld(false);
+	}
+}
+
+void APWPlayerController::SwapSeat()
+{
+	if (UPWRiderComponent* Rider = GetRider())
+	{
+		Rider->SwapSeat();
 	}
 }
 

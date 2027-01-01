@@ -33,9 +33,16 @@ public:
 	/** Whose home this place is in, or None. */
 	static EPWFaction GetHomeAt(const FVector& Location);
 
+	/** The closest place inside the edges of the map and under the ceiling for flyers. Margin is the distance from the edge walls. */
+	static FVector KeepInside(const FVector& Location, double Margin);
+
 private:
+	/** Server only. Two ground and two air vehicles for each side, in its home. */
+	void SpawnVehiclePads();
+
 	static constexpr double HalfLength = 20000.0;
 	static constexpr double HalfWidth = 12500.0;
+	static constexpr double Ceiling = 7000.0;
 
 	/** Each home is the strip beyond this distance from the middle. */
 	static constexpr double HomeLine = 16000.0;

@@ -6,6 +6,7 @@
 #include "PWCharacter.h"
 #include "PWGameMode.h"
 #include "PWPlayerController.h"
+#include "PWVehicle.h"
 #include "ProjectWorldside.h"
 
 UPWWeaponComponent::UPWWeaponComponent()
@@ -42,7 +43,7 @@ void UPWWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
 	const APWCharacter* Soldier = GetSoldier();
-	if (!Soldier->IsLocallyControlled() || !Soldier->IsAlive())
+	if (!Soldier->IsLocallyControlled() || !Soldier->IsAlive() || Soldier->IsRiding())
 	{
 		return;
 	}
@@ -98,7 +99,7 @@ void UPWWeaponComponent::ServerFire_Implementation(FVector_NetQuantize10 Origin,
 {
 	APWCharacter* Soldier = GetSoldier();
 	const FVector Aim = Direction.GetSafeNormal();
-	if (!Soldier->IsAlive() || Aim.IsZero() || Aim.ContainsNaN() || Origin.ContainsNaN() || !FMath::IsFinite(ShotTime))
+	if (!Soldier->IsAlive() || Soldier->IsRiding() || Aim.IsZero() || Aim.ContainsNaN() || Origin.ContainsNaN() || !FMath::IsFinite(ShotTime))
 	{
 		return;
 	}
@@ -128,6 +129,14 @@ void UPWWeaponComponent::HitSoldier(APWCharacter& Victim, double Distance, doubl
 	UE_LOG(LogWorldside, Log, TEXT("HIT: %s hit %s at %.0f metres, rewound %.0f ms"),
 		*APWGameMode::GetPlayerLabel(Shooter), *APWGameMode::GetPlayerLabel(Victim.GetController()), Distance / 100.0, RewindSeconds * 1000.0);
 	ClientConfirmHit(Victim.TakeShot(Damage, Shooter));
+}
+
+void UPWWeaponComponent::HitVehicle(APWVehicle& Vehicle)
+{
+	if (Vehicle.IsAlive())
+	{
+		ClientConfirmHit(Vehicle.TakeShot(Damage * Vehicle.GetSmallArmsShare(), GetSoldier()->GetController()));
+	}
 }
 
 void UPWWeaponComponent::ServerReload_Implementation()

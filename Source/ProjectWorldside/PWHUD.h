@@ -5,6 +5,7 @@
 #include "PWHUD.generated.h"
 
 class APWCharacter;
+class APWVehicle;
 
 /** A plain on-screen display drawn in code: crosshair, health, ammo, bases, friends and messages. */
 UCLASS()
@@ -20,8 +21,13 @@ public:
 	void ShowTeamKill(const FString& VictimName);
 
 private:
-	void DrawCrosshair(float Scale);
+	void DrawCrosshair(const FLinearColor& Color, float Scale);
 	void DrawStatus(const APWCharacter& Soldier, float Scale);
+	void DrawBar(float Value, float Max, float Scale);
+	void DrawAmmo(const FString& Text, float Scale);
+
+	/** The vehicle's health, this seat's gun, and the keys. */
+	void DrawRide(const APWCharacter& Soldier, float Scale);
 	void DrawDeath(float Scale);
 	/** The row of bases at the top: who holds each one, and who is taking it. */
 	void DrawBases(float Scale);

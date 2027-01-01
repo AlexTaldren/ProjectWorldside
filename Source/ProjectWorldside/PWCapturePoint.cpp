@@ -7,6 +7,8 @@
 #include "PWBlocks.h"
 #include "PWCharacter.h"
 #include "PWGameMode.h"
+#include "PWRiderComponent.h"
+#include "PWVehicle.h"
 #include "ProjectWorldside.h"
 
 APWCapturePoint::APWCapturePoint()
@@ -124,7 +126,9 @@ bool APWCapturePoint::IsEnemyOfAttackerNear() const
 {
 	for (TActorIterator<APWCharacter> It(GetWorld()); It; ++It)
 	{
-		if (It->IsAlive() && It->GetFaction() != State.Attacker
+		// Someone high above doesn't hold up a capture, but a tank's crew does.
+		const bool bFlying = It->IsRiding() && It->GetRider()->GetVehicle()->Flies();
+		if (It->IsAlive() && !bFlying && It->GetFaction() != State.Attacker
 			&& FVector::DistSquared2D(It->GetActorLocation(), GetActorLocation()) < ContestRange * ContestRange)
 		{
 			return true;

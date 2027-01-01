@@ -5,6 +5,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "PWCharacter.h"
+#include "PWVehicle.h"
+#include "PWVehicleMath.h"
 
 void UPWHitRewindSubsystem::Tick(float DeltaTime)
 {
@@ -16,6 +18,10 @@ void UPWHitRewindSubsystem::Tick(float DeltaTime)
 	{
 		It->HitHistory.Add(Now, It->GetActorLocation(), It->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 	}
+	for (TActorIterator<APWVehicle> It(World); It; ++It)
+	{
+		It->HitHistory.Add(Now, It->GetHullCenter(), 0.0, It->GetActorRotation().Yaw);
+	}
 }
 
 TStatId UPWHitRewindSubsystem::GetStatId() const
@@ -23,7 +29,7 @@ TStatId UPWHitRewindSubsystem::GetStatId() const
 	RETURN_QUICK_DECLARE_CYCLE_STAT(UPWHitRewindSubsystem, STATGROUP_Tickables);
 }
 
-FPWShotResult UPWHitRewindSubsystem::TraceShot(const APWCharacter& Shooter, const FVector& Origin, const FVector& Direction, double Range, double ShotTime) const
+FPWShotResult UPWHitRewindSubsystem::TraceShot(const AActor& Shooter, const FVector& Origin, const FVector& Direction, double Range, double ShotTime) const
 {
 	UWorld* World = GetWorld();
 	FPWShotResult Result;
@@ -31,7 +37,11 @@ FPWShotResult UPWHitRewindSubsystem::TraceShot(const APWCharacter& Shooter, cons
 
 	// Soldiers ignore the Visibility channel, so this finds only walls and ground.
 	FHitResult Wall;
-	const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWShot), false, &Shooter);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PWShot), false, &Shooter);
+	for (TActorIterator<APWVehicle> It(World); It; ++It)
+	{
+		Params.AddIgnoredActor(*It); // They are checked below, where the shooter saw them.
+	}
 	if (World->LineTraceSingleByChannel(Wall, Origin, Result.End, ECC_Visibility, Params))
 	{
 		Result.End = Wall.ImpactPoint;
@@ -44,7 +54,7 @@ FPWShotResult UPWHitRewindSubsystem::TraceShot(const APWCharacter& Shooter, cons
 	{
 		APWCharacter* Target = *It;
 		FPWHitHistory::FSample Then;
-		if (Target == &Shooter || !Target->IsAlive() || !Target->HitHistory.At(ShotTime, Then))
+		if (Target == &Shooter || !Target->IsAlive() || Target->IsRiding() || !Target->HitHistory.At(ShotTime, Then))
 		{
 			continue;
 		}
@@ -64,6 +74,28 @@ FPWShotResult UPWHitRewindSubsystem::TraceShot(const APWCharacter& Shooter, cons
 			NearestSquared = DistanceSquared;
 			Result.Victim = Target;
 			Result.End = OnBullet;
+		}
+	}
+
+	// A wreck still stops bullets.
+	for (TActorIterator<APWVehicle> It(World); It; ++It)
+	{
+		APWVehicle* Target = *It;
+		FPWHitHistory::FSample Then;
+		double Along = 0.0;
+		if (Target == &Shooter || !Target->HitHistory.At(ShotTime, Then)
+			|| !PWVehicleMath::LineMeetsBox(Origin, WallEnd, Then.Center, Then.Yaw, Target->GetHullHalfSize(), Along))
+		{
+			continue;
+		}
+		const FVector Entry = Origin + (WallEnd - Origin) * Along;
+		const double DistanceSquared = FVector::DistSquared(Origin, Entry);
+		if (DistanceSquared < NearestSquared)
+		{
+			NearestSquared = DistanceSquared;
+			Result.Victim = nullptr;
+			Result.Vehicle = Target;
+			Result.End = Entry;
 		}
 	}
 	return Result;
