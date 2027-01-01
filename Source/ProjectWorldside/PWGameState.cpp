@@ -1,5 +1,19 @@
 #include "PWGameState.h"
 #include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
+#include "PWCharacter.h"
+
+void APWGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(APWGameState, bFreeForAll);
+	DOREPLIFETIME(APWGameState, Winner);
+}
+
+bool APWGameState::AreEnemies(const APWCharacter& A, const APWCharacter& B) const
+{
+	return &A != &B && (bFreeForAll || A.GetFaction() != B.GetFaction());
+}
 
 void APWGameState::UpdateServerTimeSeconds()
 {

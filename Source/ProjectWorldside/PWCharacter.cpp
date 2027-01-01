@@ -2,13 +2,13 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "PWBlocks.h"
 #include "PWGameMode.h"
 #include "PWHealthComponent.h"
 #include "PWMovementComponent.h"
-#include "PWRifleComponent.h"
-#include "UObject/ConstructorHelpers.h"
+#include "PWUseComponent.h"
+#include "PWWeaponComponent.h"
 
 APWCharacter::APWCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPWMovementComponent>(ACharacter::CharacterMovementComponentName))
@@ -21,34 +21,48 @@ APWCharacter::APWCharacter(const FObjectInitializer& ObjectInitializer)
 	Camera->SetRelativeLocation(FVector(0, 0, BaseEyeHeight));
 	Camera->bUsePawnControlRotation = true;
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	Body = CreateDefaultSubobject<USceneComponent>(TEXT("Body"));
+	Body->SetupAttachment(GetCapsuleComponent());
 
-	PlaceholderBody = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlaceholderBody"));
-	PlaceholderBody->SetupAttachment(GetCapsuleComponent());
-	PlaceholderBody->SetRelativeScale3D(FVector(0.4, 0.6, 1.8));
-	PlaceholderBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	PlaceholderBody->SetOwnerNoSee(true);
-	PlaceholderBody->SetStaticMesh(CubeFinder.Object);
-
-	BodyGun = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BodyGun"));
-	BodyGun->SetupAttachment(GetCapsuleComponent());
-	BodyGun->SetRelativeLocation(FVector(45, 20, 30));
-	BodyGun->SetRelativeScale3D(FVector(0.8, 0.07, 0.12));
-	BodyGun->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	BodyGun = PWBlocks::Add(*this, Body, TEXT("BodyGun"), FVector::ZeroVector, FVector::OneVector, false);
 	BodyGun->SetOwnerNoSee(true);
-	BodyGun->SetStaticMesh(CubeFinder.Object);
 
-	ViewGun = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ViewGun"));
-	ViewGun->SetupAttachment(Camera);
-	ViewGun->SetRelativeLocation(FVector(55, 20, -20));
-	ViewGun->SetRelativeScale3D(FVector(0.6, 0.06, 0.1));
-	ViewGun->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ViewGun = PWBlocks::Add(*this, Camera, TEXT("ViewGun"), FVector(55, 20, -20), FVector::OneVector, false);
 	ViewGun->SetOnlyOwnerSee(true);
 	ViewGun->SetCastShadow(false);
-	ViewGun->SetStaticMesh(CubeFinder.Object);
 
 	Health = CreateDefaultSubobject<UPWHealthComponent>(TEXT("Health"));
-	Rifle = CreateDefaultSubobject<UPWRifleComponent>(TEXT("Rifle"));
+	// Each kind of soldier says which weapon this is.
+	Weapon = CreateDefaultSubobject<UPWWeaponComponent>(TEXT("Weapon"));
+	Use = CreateDefaultSubobject<UPWUseComponent>(TEXT("Use"));
+}
+
+UStaticMeshComponent* APWCharacter::AddBodyBlock(const FName& Name, const FVector& Location, const FVector& SizeInMetres, const FLinearColor& Color)
+{
+	UStaticMeshComponent* Block = PWBlocks::Add(*this, Body, Name, Location, SizeInMetres, false);
+	Block->SetOwnerNoSee(true);
+	BodyBlocks.Add(Block);
+	BodyColors.Add(Color);
+	return Block;
+}
+
+void APWCharacter::ShapeGun(const FVector& SizeInMetres, const FVector& BodyLocation, const FLinearColor& Color)
+{
+	BodyGun->SetRelativeLocation(BodyLocation);
+	BodyGun->SetRelativeScale3D(SizeInMetres);
+	ViewGun->SetRelativeScale3D(SizeInMetres * FVector(0.75, 0.85, 0.85));
+	GunColor = Color;
+}
+
+void APWCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	for (int32 Index = 0; Index < BodyBlocks.Num(); ++Index)
+	{
+		PWBlocks::Paint(BodyBlocks[Index], BodyColors[Index]);
+	}
+	PWBlocks::Paint(BodyGun, GunColor);
+	PWBlocks::Paint(ViewGun, GunColor);
 }
 
 void APWCharacter::PostInitializeComponents()
@@ -96,7 +110,7 @@ bool APWCharacter::CanJumpInternal_Implementation() const
 void APWCharacter::HandleDeath()
 {
 	GetSoldierMovement()->bImmobile = true;
-	Rifle->SetTriggerHeld(false);
+	Weapon->SetTriggerHeld(false);
 	// The body still lands on the ground, but it no longer blocks other soldiers.
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 	ViewGun->SetVisibility(false);
@@ -122,12 +136,12 @@ void APWCharacter::UpdatePose()
 	if (IsAlive())
 	{
 		Camera->SetRelativeLocation(FVector(0, 0, BaseEyeHeight));
-		PlaceholderBody->SetRelativeScale3D(FVector(0.4, 0.6, HalfHeight / 50.0));
+		Body->SetRelativeScale3D(FVector(1, 1, HalfHeight / 90.0));
 	}
 	else
 	{
 		Camera->SetRelativeLocation(FVector(0, 0, 30.0 - HalfHeight));
-		PlaceholderBody->SetRelativeLocationAndRotation(FVector(0, 0, 20.0 - HalfHeight), FRotator(90, 0, 0));
-		PlaceholderBody->SetRelativeScale3D(FVector(0.4, 0.6, 1.8));
+		Body->SetRelativeLocationAndRotation(FVector(0, 0, 20.0 - HalfHeight), FRotator(90, 0, 0));
+		Body->SetRelativeScale3D(FVector::OneVector);
 	}
 }

@@ -6,7 +6,7 @@
 
 class APWCharacter;
 
-/** A plain on-screen display drawn in code: crosshair, hit marker, health, ammo and the death message. */
+/** A plain on-screen display drawn in code: crosshair, health, ammo, bases, friends and messages. */
 UCLASS()
 class APWHUD : public AHUD
 {
@@ -16,15 +16,30 @@ public:
 	virtual void DrawHUD() override;
 
 	void ShowHitMarker(bool bKilled);
-	void ShowDeath(const FString& InKillerName);
+	void ShowDeath(const FString& InKillerName, bool bInByOwnSide);
+	void ShowTeamKill(const FString& VictimName);
 
 private:
 	void DrawCrosshair(float Scale);
 	void DrawStatus(const APWCharacter& Soldier, float Scale);
 	void DrawDeath(float Scale);
+	/** The row of bases at the top: who holds each one, and who is taking it. */
+	void DrawBases(float Scale);
+
+	/** Names of friends, and of the bases that this soldier's side can take or should save. */
+	void DrawMarkers(const APWCharacter& Soldier, float Scale);
+
+	/** What the use key would do here, and how far along it is. */
+	void DrawUse(const APWCharacter& Soldier, float Scale);
+
+	void DrawWarnings(const APWCharacter& Soldier, float Scale);
+	void DrawTextAt(const FString& Text, const FLinearColor& Color, float CentreX, float Y, float Scale);
 	void DrawCentredText(const FString& Text, const FLinearColor& Color, float Y, float Scale);
 
 	FString KillerName;
+	FString TeamKillVictim;
+	double TeamKillTime = -1.0;
+	bool bByOwnSide = false;
 	double DeathTime = 0.0;
 	double HitTime = -1.0;
 	double HurtTime = -1.0;

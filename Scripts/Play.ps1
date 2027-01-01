@@ -1,10 +1,8 @@
-# Starts a server on this PC, some bots to fight, and the game in a window. Close the game to stop them all.
+# Starts a server with bots on this PC, and the game in a window. Close the game to stop both.
 # Run Build.ps1 first.
-#   -Bots 5     how many bots
-#   -Hard       the bots aim perfectly
+#   -Bots 10    how many soldiers each side is filled up to, you included
 param(
-    [int]$Bots = 3,
-    [switch]$Hard,
+    [int]$Bots = 6,
     [int]$Port = 7777,
     [int]$TimeoutSeconds = 300,
     [string]$EnginePath
@@ -27,7 +25,7 @@ function Start-Hidden([string]$LogName, [string]$Arguments) {
 $started = @()
 try {
     Write-Host 'Starting the server. The first run can take a few minutes.'
-    $server = Start-Hidden 'Server.log' "-server -port=$Port"
+    $server = Start-Hidden 'Server.log' "-server -port=$Port -PWBots=$Bots"
     $started += $server
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while (-not ((Test-Path $serverLog) -and (Select-String -Path $serverLog -Pattern 'Engine is initialized' -Quiet))) {
@@ -36,15 +34,10 @@ try {
         Start-Sleep -Seconds 1
     }
 
-    Write-Host "Starting the game and $Bots bots. Close the game window to stop."
+    Write-Host "Starting the game, with $Bots soldiers on each side. Close the game window to stop."
     $game = Start-Process (Join-Path $binaries 'UnrealEditor.exe') -PassThru `
         -ArgumentList "`"$ProjectFile`" 127.0.0.1:$Port -game -windowed -ResX=1600 -ResY=900 -abslog=`"$(Join-Path $logs 'Game.log')`""
     $started += $game
-    $botOptions = '-PWBot -PWBotFight -PWBotSeconds=0'
-    if (-not $Hard) { $botOptions += ' -PWBotEasy' }
-    for ($i = 1; $i -le $Bots; $i++) {
-        $started += Start-Hidden "Bot$i.log" "127.0.0.1:$Port -game $botOptions"
-    }
     $game.WaitForExit()
 }
 catch {

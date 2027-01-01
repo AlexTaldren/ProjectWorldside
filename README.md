@@ -3,14 +3,16 @@
 An original large-scale combined arms shooter: infantry, vehicles and aircraft in a persistent three-way war.
 This is the prototype, built with Unreal Engine 5.9 and C++.
 
-Right now soldiers can fight each other with the Meridian Compact service rifle in a blocky test arena, on your own PC or
-on a server. Health, death and respawning work, friendly fire is always on, and bots can join and fight.
+Right now the Meridian Compact and the Veyl Brood fight over five linked bases on a blocky map, on your own PC or on a server.
+Compact riflemen carry the service rifle, and Brood Warriors fire spines. Bots fill both sides. Friendly fire is always on.
 
 | Key | Action |
 | --- | --- |
 | WASD, mouse | Move, look |
 | Left mouse button | Fire |
-| R | Reload |
+| R | Reload (the Brood has no reload: its spines grow back) |
+| E (hold) | Hack or root into a base's console |
+| T | Switch sides |
 | Left Shift | Sprint (forwards only) |
 | Left Ctrl or C | Crouch |
 | Space | Jump |
@@ -28,10 +30,26 @@ on a server. Health, death and respawning work, friendly fire is always on, and 
 
 ## Play against bots
 
-Double-click `Scripts\Play.bat`. It starts a server, three bots that aim badly, and the game in a window.
-Close the game window to stop everything. In a terminal, `-Bots 6` changes the number and `-Hard` makes them aim perfectly.
+Press Play in the editor. Bots fill each side up to 6 soldiers, you included. To change that, open the console with the key under
+Escape and type `pw.Bots 10` (or `pw.Bots 0` for none).
 
-Pressing Play in the editor gives you the same arena without bots.
+`Scripts\Play.bat` does the same with a separate server and the game in its own window, which is closer to real online play.
+Close the game window to stop both. In a terminal, `-Bots 10` changes the number.
+
+## How bases change hands
+
+The five bases are linked: each gate is next to the three in the middle, and the middle ones are next to Crossing.
+
+1. You can only attack a base that is next to one your side holds. Your own gate is always open to you.
+2. Hold E at the console in the middle of the base. Humans hack for 4 seconds, and the Brood roots for 6.
+3. That starts a timer: 30 seconds for a hack, 24 for roots. It stands still while an enemy of the attackers is within 20 metres.
+4. A defender can stop it by holding E at the console. Losing every link to the base also ends the attack.
+5. When the timer runs out, the base changes hands and its spawn tubes or nest start working for the new side.
+
+You respawn at the closest safe base your side holds, or at home. A side that takes all five wins, and 15 seconds later the war
+starts again. The home behind each gate can't be taken, and it hurts enemies who walk in.
+
+The times are at the top of `PWCaptureRules.h`, and the map is in `PWBattlefield.cpp`.
 
 ## Check that multiplayer works
 
@@ -42,6 +60,9 @@ For more bots, run `Scripts\JoinTest.bat -Bots 8 -Seconds 60` in a terminal.
 
 `Scripts\ShootTest.bat` does the same, but the bots shoot each other. It ends with `SHOOT TEST PASSED` if someone was
 killed and came back. Add `-Lag 100` to delay the bots' messages by 100 ms, which tests the lag correction described below.
+Add `-Brood` to test the spines instead of the rifle. Both tests use a small arena without bases.
+
+`Scripts\CaptureTest.bat` sends four bots to the battle map. It ends with `CAPTURE TEST PASSED` if a base was taken.
 
 To play against a second window on your own PC, open the menu next to the Play button, set **Number of Players** to 2 and
 **Net Mode** to **Play As Client**, then press Play.
@@ -54,8 +75,10 @@ Your PC shows your shot at once and tells the server where you aimed and when. T
 position, then traces the bullet itself. Because of lag you always see other players slightly in the past, so the server checks the
 bullet against where they were on your screen, up to 0.3 seconds back. Only the server takes away health.
 
+Spines take time to fly, so the server follows each one and checks it against where everyone was at each moment.
+
 The rifle's numbers (damage, fire rate, recoil, magazine, reload time) are at the end of `PWRifleComponent.h` and the start of
-`PWRifleComponent.cpp`. They are first guesses: 4 hits kill, in about 0.4 seconds at best.
+`PWRifleComponent.cpp`. The spines' are in the same places in `PWSpineLauncherComponent`. They are first guesses: 4 hits kill, in about 0.4 seconds at best.
 
 ## Dedicated server
 
@@ -71,17 +94,26 @@ There are two ways to run a server:
 | Path | What it is |
 | --- | --- |
 | `Source/ProjectWorldside/PWGameMode` | Server rules: spawning, deaths and respawns, logging |
-| `Source/ProjectWorldside/PWCharacter` | The soldier |
+| `Source/ProjectWorldside/PWCharacter` | What every soldier shares |
+| `Source/ProjectWorldside/PWSoldiers` | The Compact rifleman and the Brood Warrior: looks, speed, weapon |
+| `Source/ProjectWorldside/PWBattlefield` | The battle map, its bases and spawn spots |
+| `Source/ProjectWorldside/PWCapturePoint` | One base |
+| `Source/ProjectWorldside/PWCaptureRules.h` | The rules and times for taking a base |
+| `Source/ProjectWorldside/PWUseComponent` | Holding E at a console |
 | `Source/ProjectWorldside/PWMovementComponent` | Walking, crouching and sprinting speeds |
 | `Source/ProjectWorldside/PWHealthComponent` | Health, for anything that can be shot |
-| `Source/ProjectWorldside/PWRifleComponent` | The rifle: firing, server checks, reloading, recoil |
+| `Source/ProjectWorldside/PWWeaponComponent` | What every weapon shares: firing, server checks, reloading, recoil |
+| `Source/ProjectWorldside/PWRifleComponent` | The rifle |
+| `Source/ProjectWorldside/PWSpineLauncherComponent` | The Brood's spines |
 | `Source/ProjectWorldside/PWHitRewindSubsystem` | Remembers where soldiers were, and decides what a bullet hit |
 | `Source/ProjectWorldside/PWShotMath.h` | The position history and the ammo and fire rate rules |
 | `Source/ProjectWorldside/PWHUD` | Crosshair, health, ammo and death message |
 | `Source/ProjectWorldside/PWPlayerController` | Keyboard and mouse controls |
-| `Source/ProjectWorldside/PWBotSubsystem` | The bot, turned on with `-PWBot` |
-| `Source/ProjectWorldside/PWTestArena` | The arena, used until the project has a map of its own |
+| `Source/ProjectWorldside/PWBotBrain` | How bots play |
+| `Source/ProjectWorldside/PWBotController` | Bots on the server, which fill out both sides |
+| `Source/ProjectWorldside/PWBotSubsystem` | Test bots that join over the network, turned on with `-PWBot` |
+| `Source/ProjectWorldside/PWTestArena` | The small arena for shoot tests, turned on with `-PWArena` |
 | `Content/` | Maps and art. Git LFS stores these files |
-| `Scripts/` | Build, join test, shoot test and server packaging |
+| `Scripts/` | Build, play, tests and server packaging |
 
 Maps and other Unreal assets can't be merged, so only one person should change an asset at a time.

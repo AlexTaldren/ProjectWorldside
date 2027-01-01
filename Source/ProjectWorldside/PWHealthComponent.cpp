@@ -1,10 +1,29 @@
 #include "PWHealthComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Net/UnrealNetwork.h"
 
 UPWHealthComponent::UPWHealthComponent()
 {
 	SetIsReplicatedByDefault(true);
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
+}
+
+void UPWHealthComponent::EnableRegeneration(float PerSecond, float DelaySeconds)
+{
+	RegenerationPerSecond = PerSecond;
+	RegenerationDelay = DelaySeconds;
+	PrimaryComponentTick.bStartWithTickEnabled = true;
+}
+
+void UPWHealthComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (GetOwner()->HasAuthority() && !IsDead() && Health < MaxHealth && GetWorld()->GetTimeSeconds() - LastDamageTime > RegenerationDelay)
+	{
+		Health = FMath::Min(MaxHealth, Health + RegenerationPerSecond * DeltaTime);
+	}
 }
 
 void UPWHealthComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -20,6 +39,7 @@ bool UPWHealthComponent::ApplyDamage(float Damage)
 		return false;
 	}
 	Health = FMath::Max(0.0f, Health - Damage);
+	LastDamageTime = GetWorld()->GetTimeSeconds();
 	if (IsDead())
 	{
 		OnDied.Broadcast();

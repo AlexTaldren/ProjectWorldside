@@ -4,14 +4,11 @@
 #include "GameFramework/Actor.h"
 #include "PWTestArena.generated.h"
 
-class UDirectionalLightComponent;
-class USkyAtmosphereComponent;
-class USkyLightComponent;
 class UStaticMesh;
 
 /**
- * A blocky floor with cover, walls and daylight, built in code so that the project can be played
- * before it has a map. The server spawns it, and clients build the same parts from this class.
+ * A small arena for the shoot tests, turned on with -PWArena on the server. It has no bases, and everyone is an enemy.
+ * The battle map is APWBattlefield. This one is a blocky floor with cover, walls and daylight, built in code. The server spawns it, and clients build the same parts from this class.
  */
 UCLASS()
 class APWTestArena : public AActor
@@ -23,13 +20,4 @@ public:
 
 private:
 	void AddBlock(const TCHAR* Name, UStaticMesh* Cube, const FVector& Location, const FVector& SizeInMetres);
-
-	UPROPERTY()
-	TObjectPtr<UDirectionalLightComponent> Sun;
-
-	UPROPERTY()
-	TObjectPtr<USkyAtmosphereComponent> Atmosphere;
-
-	UPROPERTY()
-	TObjectPtr<USkyLightComponent> SkyLight;
 };

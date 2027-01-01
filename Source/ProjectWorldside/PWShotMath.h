@@ -117,24 +117,32 @@ private:
 };
 
 /**
- * Ammo, fire rate and reloading for one rifle. The player's PC and the server each keep their own copy.
+ * Ammo, fire rate and reloading for one weapon. The player's PC and the server each keep their own copy.
+ * Human weapons reload a whole magazine. Brood weapons have no reload: their spines grow back one at a time.
  * The server allows some Slack, because shots that left evenly spaced can arrive bunched up.
  * Slack never raises the average fire rate.
  */
-struct FPWRifleState
+struct FPWWeaponState
 {
 	int32 MagazineSize = 0;
 	double SecondsPerShot = 0.0;
 	double ReloadSeconds = 0.0;
 	double Slack = 0.0;
 
+	/** For weapons that regrow: the time for each round, and the wait after firing. Zero means it reloads instead. */
+	double SecondsPerRegrow = 0.0;
+	double RegrowDelay = 0.0;
+
 	int32 Ammo = 0;
 	double NextShotTime = 0.0;
 	double ReloadEndTime = -1.0;
+	double NextRegrowTime = 0.0;
+
+	bool Regrows() const { return SecondsPerRegrow > 0.0; }
 
 	bool IsReloading(double Now) const { return ReloadEndTime >= 0.0 && Now + Slack < ReloadEndTime; }
 
-	/** Puts the new magazine in once the reload time has passed. */
+	/** Puts the new magazine in once the reload time has passed, or adds what has grown back. */
 	void Update(double Now)
 	{
 		if (ReloadEndTime >= 0.0 && !IsReloading(Now))
@@ -142,12 +150,17 @@ struct FPWRifleState
 			Ammo = MagazineSize;
 			ReloadEndTime = -1.0;
 		}
+		while (Regrows() && Ammo < MagazineSize && Now + Slack >= NextRegrowTime)
+		{
+			++Ammo;
+			NextRegrowTime += SecondsPerRegrow;
+		}
 	}
 
 	bool TryReload(double Now)
 	{
 		Update(Now);
-		if (ReloadEndTime >= 0.0 || Ammo >= MagazineSize)
+		if (Regrows() || ReloadEndTime >= 0.0 || Ammo >= MagazineSize)
 		{
 			return false;
 		}
@@ -163,6 +176,7 @@ struct FPWRifleState
 			return false;
 		}
 		--Ammo;
+		NextRegrowTime = Now + RegrowDelay;
 		// A shot that is a little late doesn't delay the next one, so the fire rate doesn't depend on the frame rate.
 		const bool bKeepRhythm = Now - NextShotTime < SecondsPerShot;
 		NextShotTime = (bKeepRhythm ? NextShotTime : Now) + SecondsPerShot;

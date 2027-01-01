@@ -33,7 +33,10 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 
-	/** Server only. Traces a bullet against walls as they are now and soldiers as they were at ShotTime. */
+	/**
+	 * Traces a bullet against walls as they are now and soldiers as they were at ShotTime. Only the server's answer counts.
+	 * Clients use it to see where a flying spine should vanish, with their own positions and clock.
+	 */
 	FPWShotResult TraceShot(const APWCharacter& Shooter, const FVector& Origin, const FVector& Direction, double Range, double ShotTime) const;
 
 	/**

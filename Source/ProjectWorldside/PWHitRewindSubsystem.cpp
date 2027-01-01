@@ -11,10 +11,6 @@ void UPWHitRewindSubsystem::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 
 	UWorld* World = GetWorld();
-	if (World->GetNetMode() == NM_Client)
-	{
-		return;
-	}
 	const double Now = World->GetTimeSeconds();
 	for (TActorIterator<APWCharacter> It(World); It; ++It)
 	{

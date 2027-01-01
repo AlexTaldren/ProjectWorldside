@@ -62,6 +62,12 @@ UPWMovementComponent::UPWMovementComponent()
 	GetNavAgentPropertiesRef().bCanCrouch = true;
 }
 
+void UPWMovementComponent::SetSpeeds(float Walk, float Sprint)
+{
+	MaxWalkSpeed = Walk;
+	SprintSpeed = Sprint;
+}
+
 bool UPWMovementComponent::IsSprinting() const
 {
 	return bWantsToSprint && !bImmobile && !IsCrouching();

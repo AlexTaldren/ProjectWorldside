@@ -2,11 +2,15 @@
 # It runs the server through the editor program, so it works with a Launcher install of Unreal.
 # Run Build.ps1 first.
 #   -Fight      the bots shoot at each other, and the test also needs a kill and a respawn
+#   -Brood      like -Fight, but with Brood Warriors and spines instead of rifles
+#   -Capture    the bots play the battle map, and the test also needs a base to be taken
 #   -Lag 100    delays everything the bots send by 100 ms, to test the server's lag correction
 param(
     [int]$Bots = 2,
     [int]$Seconds = 0,
     [switch]$Fight,
+    [switch]$Brood,
+    [switch]$Capture,
     [int]$Lag = 0,
     [int]$Port = 7777,
     [int]$TimeoutSeconds = 300,
@@ -14,11 +18,14 @@ param(
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
 
-$testName = if ($Fight) { 'SHOOT TEST' } else { 'JOIN TEST' }
-if ($Seconds -le 0) { $Seconds = if ($Fight) { 60 } else { 20 } }
+if ($Brood) { $Fight = $true }
+if ($Fight -and $Capture) { throw 'Choose either a fight or -Capture.' }
+$testName = if ($Capture) { 'CAPTURE TEST' } elseif ($Fight) { 'SHOOT TEST' } else { 'JOIN TEST' }
+if ($Seconds -le 0) { $Seconds = if ($Capture) { 150 } elseif ($Fight) { 60 } else { 20 } }
 if ($Fight -and $Bots -lt 2) { throw 'A fight needs at least 2 bots.' }
 $botOptions = "-PWBot -PWBotSeconds=$Seconds -PWBotTimeout=$TimeoutSeconds"
 if ($Fight) { $botOptions += ' -PWBotFight' }
+if ($Capture) { $botOptions += ' -PWBotCapture' }
 if ($Lag -gt 0) { $botOptions += " -PktLag=$Lag" }
 
 $engine = Find-Engine $EnginePath
@@ -41,10 +48,12 @@ function Test-Log([string]$LogName, [string]$Pattern) {
 $server = $null
 $botProcesses = @()
 $passed = 0
-$fightWorked = -not $Fight
+$fightWorked = -not ($Fight -or $Capture)
 try {
     Write-Host 'Starting the server. The first run can take a few minutes.'
     $serverOptions = "-server -port=$Port"
+    if (-not $Capture) { $serverOptions += ' -PWArena' }
+    if ($Brood) { $serverOptions += ' -PWArenaBrood' }
     if ($Fight) { $serverOptions += ' -LogCmds="LogWorldside Verbose"' }
     $server = Start-Unreal 'Server.log' $serverOptions
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -90,6 +99,11 @@ try {
             Write-Host "Out of $($shots.Count) shots, the middle one was $($offCentre[$middle]) cm off centre, with a lag of $($lags[$middle]) ms."
         }
         $fightWorked = $counts['KILL'] -gt 0 -and $counts['RESPAWNED'] -gt 0
+    }
+    if ($Capture) {
+        $events = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern 'LogWorldside: (Display: )?((CAPTURE|POINT|WAR) [A-Z ]+: .*)$' -CaseSensitive)
+        foreach ($event in $events) { Write-Host "  $($event.Matches[0].Groups[2].Value)" }
+        $fightWorked = @($events | Where-Object { $_.Line -cmatch 'POINT TAKEN: ' }).Count -gt 0
     }
 }
 catch {

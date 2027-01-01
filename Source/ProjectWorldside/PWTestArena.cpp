@@ -1,10 +1,8 @@
 #include "PWTestArena.h"
-#include "Components/DirectionalLightComponent.h"
 #include "Components/SceneComponent.h"
-#include "Components/SkyAtmosphereComponent.h"
-#include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "PWDaylight.h"
 #include "UObject/ConstructorHelpers.h"
 
 APWTestArena::APWTestArena()
@@ -30,19 +28,7 @@ APWTestArena::APWTestArena()
 	AddBlock(TEXT("Cover4"), Cube, FVector(-1500, 3000, 150), FVector(6, 2, 3));
 	AddBlock(TEXT("Tower"), Cube, FVector(5000, 5000, 400), FVector(6, 6, 8));
 
-	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
-	Sun->SetupAttachment(RootComponent);
-	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->SetRelativeRotation(FRotator(-45, 35, 0));
-	Sun->bAtmosphereSunLight = true;
-
-	Atmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Atmosphere"));
-	Atmosphere->SetupAttachment(RootComponent);
-
-	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
-	SkyLight->SetupAttachment(RootComponent);
-	SkyLight->SetMobility(EComponentMobility::Movable);
-	SkyLight->bRealTimeCapture = true;
+	PWDaylight::Add(*this, RootComponent);
 }
 
 void APWTestArena::AddBlock(const TCHAR* Name, UStaticMesh* Cube, const FVector& Location, const FVector& SizeInMetres)
