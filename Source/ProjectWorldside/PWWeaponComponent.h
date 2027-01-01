@@ -33,8 +33,8 @@ public:
 	bool IsReloading() const;
 	bool Regrows() const { return LocalState.Regrows(); }
 
-	/** How fast a shot flies, or 0 if it hits at once. Bots use it to aim ahead. */
-	virtual double GetShotSpeed() const { return 0.0; }
+	/** Where to aim to hit this target, allowing for the time the shot takes to fly and how far it drops. For bots. */
+	virtual FVector GetAimPoint(const APWCharacter& Target) const;
 
 protected:
 	/** Call this from the constructor of each weapon, with its magazine size and times. */

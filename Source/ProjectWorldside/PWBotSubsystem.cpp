@@ -178,7 +178,7 @@ void UPWBotSubsystem::Fight(APWCharacter& Soldier, float DeltaSeconds)
 		SecondsToNextBurst = FMath::FRandRange(1.5f, 2.5f);
 		AimError = FRotator(FMath::FRandRange(-1.5, 1.5), FMath::FRandRange(-2.5, 2.5), 0.0);
 	}
-	Controller->SetControlRotation((Aim - Eye).Rotation() + AimError);
+	Controller->SetControlRotation((Weapon->GetAimPoint(*Target) - Eye).Rotation() + AimError);
 
 	FHitResult Wall;
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWBotSight), false, &Soldier);

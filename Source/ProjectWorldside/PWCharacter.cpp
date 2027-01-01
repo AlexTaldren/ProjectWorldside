@@ -27,7 +27,7 @@ APWCharacter::APWCharacter(const FObjectInitializer& ObjectInitializer)
 	BodyGun = PWBlocks::Add(*this, Body, TEXT("BodyGun"), FVector::ZeroVector, FVector::OneVector, false);
 	BodyGun->SetOwnerNoSee(true);
 
-	ViewGun = PWBlocks::Add(*this, Camera, TEXT("ViewGun"), FVector(55, 20, -20), FVector::OneVector, false);
+	ViewGun = PWBlocks::Add(*this, Camera, TEXT("ViewGun"), FVector(55, 16, -20), FVector::OneVector, false);
 	ViewGun->SetOnlyOwnerSee(true);
 	ViewGun->SetCastShadow(false);
 
@@ -50,7 +50,8 @@ void APWCharacter::ShapeGun(const FVector& SizeInMetres, const FVector& BodyLoca
 {
 	BodyGun->SetRelativeLocation(BodyLocation);
 	BodyGun->SetRelativeScale3D(SizeInMetres);
-	ViewGun->SetRelativeScale3D(SizeInMetres * FVector(0.75, 0.85, 0.85));
+	// Long and thin, so that its near end is out of view below the screen.
+	ViewGun->SetRelativeScale3D(FVector(0.7, SizeInMetres.Y * 0.6, SizeInMetres.Z * 0.5));
 	GunColor = Color;
 }
 

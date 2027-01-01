@@ -20,7 +20,7 @@ APWCapturePoint::APWCapturePoint()
 	RootComponent->SetMobility(EComponentMobility::Static);
 
 	Console = PWBlocks::Add(*this, RootComponent, TEXT("Console"), FVector(0, 0, 70), FVector(1.2, 1.2, 1.4), true);
-	Flag = PWBlocks::Add(*this, RootComponent, TEXT("Flag"), FVector(0, 0, 900), FVector(0.6, 0.6, 12), false);
+	Flag = PWBlocks::Add(*this, RootComponent, TEXT("Flag"), FVector(0, 0, 820), FVector(0.6, 0.6, 13.6), false);
 
 	// Cover on all four sides, with wide gaps at the corners.
 	Walls.Add(PWBlocks::Add(*this, RootComponent, TEXT("WallNorth"), FVector(900, 0, 75), FVector(1, 7, 1.5), true));

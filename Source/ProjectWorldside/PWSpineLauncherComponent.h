@@ -21,7 +21,7 @@ public:
 	UPWSpineLauncherComponent();
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
-	virtual double GetShotSpeed() const override { return Speed; }
+	virtual FVector GetAimPoint(const APWCharacter& Target) const override;
 
 protected:
 	virtual void ShowOwnShot(const FVector& Origin, const FVector& Direction) override;
@@ -36,6 +36,10 @@ private:
 		double Time = 0.0;
 		double EndTime = 0.0;
 
+		/** How far behind the server the shooter's screen was, and the closest the spine has come to the middle of a soldier. For logs. */
+		double LagSeconds = 0.0;
+		double OffCentre = -1.0;
+
 		/** The server's copy can hurt. The others are only for show. */
 		bool bReal = false;
 	};
@@ -48,6 +52,9 @@ private:
 
 	/** Flies a spine up to now. Returns false once it has hit something or gone too far. */
 	bool Advance(FSpine& Spine);
+
+	/** For tests: writes the same line to the log as a rifle shot, once the spine is done. */
+	void LogShot(const FSpine& Spine, bool bHit) const;
 
 	static constexpr double Speed = 9000.0;
 	static constexpr double Gravity = 490.0;

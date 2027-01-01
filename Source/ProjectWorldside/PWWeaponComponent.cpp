@@ -32,6 +32,11 @@ double UPWWeaponComponent::Now() const
 	return GetWorld()->GetTimeSeconds();
 }
 
+FVector UPWWeaponComponent::GetAimPoint(const APWCharacter& Target) const
+{
+	return Target.GetActorLocation();
+}
+
 bool UPWWeaponComponent::IsReloading() const
 {
 	return LocalState.IsReloading(Now());

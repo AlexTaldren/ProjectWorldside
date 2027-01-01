@@ -81,11 +81,11 @@ void APWBattlefield::BeginPlay()
 	}
 	for (UStaticMeshComponent* Wall : CompactWalls)
 	{
-		PWBlocks::Paint(Wall, PWFaction::Color(EPWFaction::Compact));
+		PWBlocks::Paint(Wall, PWFaction::Color(EPWFaction::Compact) * 0.4f);
 	}
 	for (UStaticMeshComponent* Wall : BroodWalls)
 	{
-		PWBlocks::Paint(Wall, PWFaction::Color(EPWFaction::Brood));
+		PWBlocks::Paint(Wall, PWFaction::Color(EPWFaction::Brood) * 0.3f);
 	}
 }
 
