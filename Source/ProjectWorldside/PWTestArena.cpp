@@ -5,6 +5,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
 APWTestArena::APWTestArena()
@@ -18,6 +19,8 @@ APWTestArena::APWTestArena()
 	// The engine's cube is one metre wide, so a scale is a size in metres.
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	UStaticMesh* Cube = CubeFinder.Object;
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> PaintFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	PaintMaterial = PaintFinder.Object;
 
 	AddBlock(TEXT("Floor"), Cube, FVector(0, 0, -50), FVector(200, 200, 1));
 	AddBlock(TEXT("WallNorth"), Cube, FVector(10000, 0, 250), FVector(1, 200, 5));
@@ -43,6 +46,22 @@ APWTestArena::APWTestArena()
 	SkyLight->SetupAttachment(RootComponent);
 	SkyLight->SetMobility(EComponentMobility::Movable);
 	SkyLight->bRealTimeCapture = true;
+}
+
+void APWTestArena::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+	TInlineComponentArray<UStaticMeshComponent*> Blocks(this);
+	for (UStaticMeshComponent* Block : Blocks)
+	{
+		const FString BlockName = Block->GetName();
+		const FLinearColor Color = BlockName == TEXT("Floor") ? FLinearColor(0.12f, 0.16f, 0.08f)
+			: BlockName.StartsWith(TEXT("Wall")) ? FLinearColor(0.25f, 0.27f, 0.3f) : FLinearColor(0.35f, 0.32f, 0.27f);
+		if (UMaterialInstanceDynamic* Material = Block->CreateDynamicMaterialInstance(0, PaintMaterial))
+		{
+			Material->SetVectorParameterValue(TEXT("Color"), Color);
+		}
+	}
 }
 
 void APWTestArena::AddBlock(const TCHAR* Name, UStaticMesh* Cube, const FVector& Location, const FVector& SizeInMetres)

@@ -22,6 +22,7 @@ private:
 	void DrawCrosshair(float Scale);
 	void DrawStatus(const APWCharacter& Soldier, float Scale);
 	void DrawDeath(float Scale);
+	void DrawShadowedText(const FString& Text, const FLinearColor& Color, float X, float Y, float Scale);
 	void DrawCentredText(const FString& Text, const FLinearColor& Color, float Y, float Scale);
 
 	FString KillerName;

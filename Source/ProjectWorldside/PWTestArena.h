@@ -5,6 +5,7 @@
 #include "PWTestArena.generated.h"
 
 class UDirectionalLightComponent;
+class UMaterialInterface;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UStaticMesh;
@@ -21,8 +22,13 @@ class APWTestArena : public AActor
 public:
 	APWTestArena();
 
+	virtual void PostInitializeComponents() override;
+
 private:
 	void AddBlock(const TCHAR* Name, UStaticMesh* Cube, const FVector& Location, const FVector& SizeInMetres);
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> PaintMaterial;
 
 	UPROPERTY()
 	TObjectPtr<UDirectionalLightComponent> Sun;

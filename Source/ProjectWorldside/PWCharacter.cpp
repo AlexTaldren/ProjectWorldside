@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "PWGameMode.h"
 #include "PWHealthComponent.h"
 #include "PWMovementComponent.h"
@@ -47,6 +48,9 @@ APWCharacter::APWCharacter(const FObjectInitializer& ObjectInitializer)
 	ViewGun->SetCastShadow(false);
 	ViewGun->SetStaticMesh(CubeFinder.Object);
 
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> PaintFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	PaintMaterial = PaintFinder.Object;
+
 	Health = CreateDefaultSubobject<UPWHealthComponent>(TEXT("Health"));
 	Rifle = CreateDefaultSubobject<UPWRifleComponent>(TEXT("Rifle"));
 }
@@ -56,6 +60,31 @@ void APWCharacter::PostInitializeComponents()
 	Super::PostInitializeComponents();
 	// Bound here and not in BeginPlay, because a client can learn that a soldier is dead before BeginPlay runs.
 	Health->OnDied.AddUObject(this, &APWCharacter::HandleDeath);
+
+	const FLinearColor Ochre(0.8f, 0.35f, 0.05f);
+	const FLinearColor Gunmetal(0.03f, 0.035f, 0.04f);
+	SetBodyColor(Ochre);
+	Paint(*ViewGun, Gunmetal);
+	Paint(*BodyGun, Gunmetal);
+}
+
+void APWCharacter::SetBodyColor(const FLinearColor& Color)
+{
+	Paint(*PlaceholderBody, Color);
+}
+
+void APWCharacter::Paint(UStaticMeshComponent& Part, const FLinearColor& Color)
+{
+	// Painting the same part again reuses its material.
+	UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Part.GetMaterial(0));
+	if (!Material)
+	{
+		Material = Part.CreateDynamicMaterialInstance(0, PaintMaterial);
+	}
+	if (Material)
+	{
+		Material->SetVectorParameterValue(TEXT("Color"), Color);
+	}
 }
 
 UPWMovementComponent* APWCharacter::GetSoldierMovement() const
