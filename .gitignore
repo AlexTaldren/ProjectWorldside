@@ -1,0 +1,26 @@
+# Built or downloaded by Unreal
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/*
+!Build/*.ico
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+
+# Output of Scripts/PackageServer.ps1
+Packaged/
+
+# Made by Visual Studio, Rider and VS Code
+.vs/
+.idea/
+.vscode/
+*.sln
+*.slnx
+*.suo
+*.user
+*.VC.db
+*.code-workspace
+.vsconfig
+
+.DS_Store
