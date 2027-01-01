@@ -23,6 +23,8 @@ void UPWBotSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	FParse::Value(FCommandLine::Get(), TEXT("PWBotSeconds="), PlaySeconds);
 	FParse::Value(FCommandLine::Get(), TEXT("PWBotTimeout="), JoinTimeout);
 	bFight = FParse::Param(FCommandLine::Get(), TEXT("PWBotFight"));
+	bEasy = FParse::Param(FCommandLine::Get(), TEXT("PWBotEasy"));
+	bPhotos = FParse::Param(FCommandLine::Get(), TEXT("PWBotPhotos"));
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UPWBotSubsystem::Tick));
 	UE_LOG(LogWorldside, Display, TEXT("BOT STARTED"));
 }
@@ -44,7 +46,7 @@ bool UPWBotSubsystem::Tick(float DeltaSeconds)
 	// the client sits in a local copy of the default map.
 	const UWorld* World = GetGameInstance()->GetWorld();
 	const bool bConnected = World && World->GetNetMode() == NM_Client;
-	const APWPlayerController* Player = bConnected ? Cast<APWPlayerController>(GetGameInstance()->GetFirstLocalPlayerController()) : nullptr;
+	APWPlayerController* Player = bConnected ? Cast<APWPlayerController>(GetGameInstance()->GetFirstLocalPlayerController()) : nullptr;
 	APWCharacter* Soldier = Player ? Player->GetPawn<APWCharacter>() : nullptr;
 
 	if (!bJoined)
@@ -70,6 +72,12 @@ bool UPWBotSubsystem::Tick(float DeltaSeconds)
 
 	SecondsPlaying += DeltaSeconds;
 	++FramesPlaying;
+	SecondsToNextPhoto -= DeltaSeconds;
+	if (bPhotos && Player && SecondsToNextPhoto <= 0.0f)
+	{
+		SecondsToNextPhoto = 5.0f;
+		Player->ConsoleCommand(TEXT("Shot showui"));
+	}
 	if (Soldier && Soldier->GetActorLocation().Z < -500.0)
 	{
 		Finish(false, TEXT("fell through the floor"));
@@ -158,13 +166,20 @@ void UPWBotSubsystem::Fight(APWCharacter& Soldier, float DeltaSeconds)
 	constexpr double FiringDistance = 8000.0;
 	const FVector Eye = Soldier.GetPawnViewLocation();
 	const FVector Aim = Target->GetActorLocation();
-	Controller->SetControlRotation((Aim - Eye).Rotation());
+	constexpr float BurstSeconds = 0.5f;
+	SecondsToNextBurst -= DeltaSeconds;
+	if (bEasy && SecondsToNextBurst <= 0.0f)
+	{
+		SecondsToNextBurst = FMath::FRandRange(1.5f, 2.5f);
+		AimError = FRotator(FMath::FRandRange(-1.5, 1.5), FMath::FRandRange(-2.5, 2.5), 0.0);
+	}
+	Controller->SetControlRotation((Aim - Eye).Rotation() + AimError);
 
 	FHitResult Wall;
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWBotSight), false, &Soldier);
 	const bool bBlocked = Soldier.GetWorld()->LineTraceSingleByChannel(Wall, Eye, Aim, ECC_Visibility, Params);
 	const bool bShoot = !bBlocked && FVector::Dist(Eye, Aim) < FiringDistance;
-	Rifle->SetTriggerHeld(bShoot);
+	Rifle->SetTriggerHeld(bShoot && (!bEasy || SecondsToNextBurst < BurstSeconds));
 
 	// Step to a random side while shooting, so that the server's check for lag gets a real test, and while something
 	// is in the way. If two bots always stepped the same way, they could circle the same cover for ever.

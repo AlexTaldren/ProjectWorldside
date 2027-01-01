@@ -26,6 +26,13 @@ on a server. Health, death and respawning work, friendly fire is always on, and 
 5. Double-click `Scripts\Build.bat`. It ends with `BUILD OK`.
 6. Double-click `ProjectWorldside.uproject`, then press Play.
 
+## Play against bots
+
+Double-click `Scripts\Play.bat`. It starts a server, three bots that aim badly, and the game in a window.
+Close the game window to stop everything. In a terminal, `-Bots 6` changes the number and `-Hard` makes them aim perfectly.
+
+Pressing Play in the editor gives you the same arena without bots.
+
 ## Check that multiplayer works
 
 Double-click `Scripts\JoinTest.bat`. It starts a server and two bots on your PC, with no windows,

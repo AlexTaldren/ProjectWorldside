@@ -15,6 +15,8 @@ class APWPlayerController;
  *   -PWBot             turn the bot on
  *   -PWBotSeconds=20   how long to play after joining (0 means until it is closed)
  *   -PWBotFight        hunt and shoot the nearest soldier instead of running around
+ *   -PWBotEasy         aim badly and fire in short bursts, so that a person has a chance
+ *   -PWBotPhotos       take a screenshot every 5 seconds, into Saved/Screenshots
  *   -PWBotTimeout=120  how long to wait for the join before failing
  *
  * It uses the same movement and rifle code as a person, so the server checks it like anyone else.
@@ -49,6 +51,11 @@ private:
 	float SecondsToNextSide = 0.0f;
 	double Side = 1.0;
 	int32 FramesPlaying = 0;
+	FRotator AimError = FRotator::ZeroRotator;
+	float SecondsToNextBurst = 0.0f;
+	float SecondsToNextPhoto = 5.0f;
+	bool bEasy = false;
+	bool bPhotos = false;
 	bool bFight = false;
 	bool bJoined = false;
 	bool bFinished = false;
