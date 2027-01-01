@@ -32,14 +32,14 @@ bool FPWBotBrain::IsBlocked(const APWCharacter& Soldier, const FVector& From, co
 	return Soldier.GetWorld()->LineTraceSingleByChannel(Wall, From, To, ECC_Visibility, Params);
 }
 
-bool FPWBotBrain::IsTargetAlive(const AActor* Target)
+bool FPWBotBrain::IsTargetAlive(const AActor* Other)
 {
-	if (const APWVehicle* Vehicle = Cast<APWVehicle>(Target))
+	if (const APWVehicle* Vehicle = Cast<APWVehicle>(Other))
 	{
 		return Vehicle->IsAlive() && Vehicle->HasCrew();
 	}
-	const APWCharacter* Other = Cast<APWCharacter>(Target);
-	return Other && Other->IsAlive() && !Other->IsRiding();
+	const APWCharacter* Person = Cast<APWCharacter>(Other);
+	return Person && Person->IsAlive() && !Person->IsRiding();
 }
 
 void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)

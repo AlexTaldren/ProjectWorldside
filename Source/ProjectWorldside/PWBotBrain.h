@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 
+class AActor;
 class APWCapturePoint;
 class APWCharacter;
 class APWVehicle;
@@ -28,7 +29,7 @@ private:
 
 	/** The nearest enemy in sight, on foot or in a vehicle. */
 	static AActor* FindTarget(const APWCharacter& Soldier, double Distance);
-	static bool IsTargetAlive(const AActor* Target);
+	static bool IsTargetAlive(const AActor* Other);
 
 	/** The first thing between two places that is not one of these two actors. */
 	static bool IsBlocked(const APWCharacter& Soldier, const FVector& From, const FVector& To, const AActor* Ignore);

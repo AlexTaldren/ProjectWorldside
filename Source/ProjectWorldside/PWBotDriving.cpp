@@ -198,8 +198,8 @@ void FPWBotBrain::FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AAct
 	const double Flight = FVector::Dist(Now, Pivot) / Rules.Speed;
 	FVector At = Now + Enemy->GetVelocity() * Flight;
 	At.Z += 0.5 * Rules.Gravity * Flight * Flight;
-	const FVector Aim = (At - Pivot).Rotation().Vector().RotateAngleAxis(AimError.Yaw, FVector::UpVector) + FVector(0, 0, FMath::Sin(FMath::DegreesToRadians(AimError.Pitch)));
-	Rider.SetAimPoint(Pivot + Aim * FVector::Dist(At, Pivot));
+	const FVector Line = (At - Pivot).Rotation().Vector().RotateAngleAxis(AimError.Yaw, FVector::UpVector) + FVector(0, 0, FMath::Sin(FMath::DegreesToRadians(AimError.Pitch)));
+	Rider.SetAimPoint(Pivot + Line * FVector::Dist(At, Pivot));
 
 	// Hold fire while a friend is in the way or would be caught in the explosion.
 	const double Distance = FVector::Dist(At, Pivot);

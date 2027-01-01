@@ -45,8 +45,7 @@ APWVehicle::APWVehicle()
 
 	Hull = CreateDefaultSubobject<UBoxComponent>(TEXT("Hull"));
 	Hull->SetupAttachment(Ball);
-	// Soldiers' movement needs physics to be on for something to stand in its way.
-	Hull->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	Hull->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Hull->SetCollisionObjectType(ECC_Vehicle);
 	Hull->SetCollisionResponseToAllChannels(ECR_Ignore);
 	Hull->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
@@ -184,7 +183,7 @@ void APWVehicle::UpdateTakenSeats()
 	{
 		if (Riders[Seat])
 		{
-			TakenSeats |= 1 << Seat;
+			TakenSeats = static_cast<uint8>(TakenSeats | (1 << Seat));
 		}
 	}
 	ForceNetUpdate();
@@ -528,7 +527,7 @@ void APWVehicle::UpdateLook(double Seconds)
 			: -LeanDegrees * Local.X / FMath::Max(1.0, Drive.TopSpeed);
 		WantedLean.Roll = LeanDegrees * Local.Y / FMath::Max(1.0, Drive.StrafeSpeed);
 	}
-	Lean = FMath::RInterpTo(Lean, WantedLean, Seconds, 4.0f);
+	Lean = FMath::RInterpTo(Lean, WantedLean, static_cast<float>(Seconds), 4.0f);
 	Body->SetRelativeLocationAndRotation(GetActorRotation().UnrotateVector(JumpLeft), Lean);
 	for (int32 Seat = 0; Seat < GunParts.Num(); ++Seat)
 	{
