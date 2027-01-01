@@ -1,14 +1,25 @@
 # Starts a server and some bots on this PC, and checks that every bot joins and moves.
 # It runs the server through the editor program, so it works with a Launcher install of Unreal.
 # Run Build.ps1 first.
+#   -Fight      the bots shoot at each other, and the test also needs a kill and a respawn
+#   -Lag 100    delays everything the bots send by 100 ms, to test the server's lag correction
 param(
     [int]$Bots = 2,
-    [int]$Seconds = 20,
+    [int]$Seconds = 0,
+    [switch]$Fight,
+    [int]$Lag = 0,
     [int]$Port = 7777,
     [int]$TimeoutSeconds = 300,
     [string]$EnginePath
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
+
+$testName = if ($Fight) { 'SHOOT TEST' } else { 'JOIN TEST' }
+if ($Seconds -le 0) { $Seconds = if ($Fight) { 60 } else { 20 } }
+if ($Fight -and $Bots -lt 2) { throw 'A fight needs at least 2 bots.' }
+$botOptions = "-PWBot -PWBotSeconds=$Seconds -PWBotTimeout=$TimeoutSeconds"
+if ($Fight) { $botOptions += ' -PWBotFight' }
+if ($Lag -gt 0) { $botOptions += " -PktLag=$Lag" }
 
 $engine = Find-Engine $EnginePath
 $editor = Join-Path $engine 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
@@ -30,6 +41,7 @@ function Test-Log([string]$LogName, [string]$Pattern) {
 $server = $null
 $botProcesses = @()
 $passed = 0
+$fightWorked = -not $Fight
 try {
     Write-Host 'Starting the server. The first run can take a few minutes.'
     $server = Start-Unreal 'Server.log' "-server -port=$Port"
@@ -42,7 +54,7 @@ try {
 
     Write-Host "Server is up. Sending in $Bots bots for $Seconds seconds."
     foreach ($i in 1..$Bots) {
-        $botProcesses += Start-Unreal "Bot$i.log" "127.0.0.1:$Port -game -PWBot -PWBotSeconds=$Seconds -PWBotTimeout=$TimeoutSeconds"
+        $botProcesses += Start-Unreal "Bot$i.log" "127.0.0.1:$Port -game $botOptions"
     }
 
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds + $Seconds + 60)
@@ -62,6 +74,14 @@ try {
         $joined = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern 'PLAYER JOINED').Count
     }
     Write-Host "The server saw $joined joins."
+    if ($Fight) {
+        $counts = @{}
+        foreach ($tag in 'HIT', 'KILL', 'RESPAWNED') {
+            $counts[$tag] = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern "LogWorldside: (Display: )?${tag}: " -CaseSensitive).Count
+        }
+        Write-Host "The server saw $($counts['HIT']) hits, $($counts['KILL']) kills and $($counts['RESPAWNED']) respawns."
+        $fightWorked = $counts['KILL'] -gt 0 -and $counts['RESPAWNED'] -gt 0
+    }
 }
 catch {
     Write-Host $_ -ForegroundColor Red
@@ -73,9 +93,9 @@ finally {
     }
 }
 
-if ($passed -eq $Bots) {
-    Write-Host "JOIN TEST PASSED ($passed of $Bots bots)" -ForegroundColor Green
+if ($passed -eq $Bots -and $fightWorked) {
+    Write-Host "$testName PASSED ($passed of $Bots bots)" -ForegroundColor Green
     exit 0
 }
-Write-Host "JOIN TEST FAILED ($passed of $Bots bots). Logs are in $logs" -ForegroundColor Red
+Write-Host "$testName FAILED ($passed of $Bots bots). Logs are in $logs" -ForegroundColor Red
 exit 1

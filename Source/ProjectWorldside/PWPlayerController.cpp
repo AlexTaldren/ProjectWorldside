@@ -2,12 +2,15 @@
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
-#include "GameFramework/Character.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "PWCharacter.h"
+#include "PWHUD.h"
+#include "PWMovementComponent.h"
+#include "PWRifleComponent.h"
 #include "ProjectWorldside.h"
 
 void APWPlayerController::SetupInputComponent()
@@ -26,19 +29,34 @@ void APWPlayerController::SetupInputComponent()
 	InputSystem->AddMappingContext(InputContext, 0);
 
 	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &APWPlayerController::Move);
+	Input->BindAction(MoveAction, ETriggerEvent::Completed, this, &APWPlayerController::StopMove);
 	Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &APWPlayerController::Look);
 	Input->BindAction(JumpAction, ETriggerEvent::Started, this, &APWPlayerController::StartJump);
 	Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &APWPlayerController::StopJump);
+	Input->BindAction(SprintAction, ETriggerEvent::Started, this, &APWPlayerController::StartSprint);
+	Input->BindAction(SprintAction, ETriggerEvent::Completed, this, &APWPlayerController::StopSprint);
+	Input->BindAction(CrouchAction, ETriggerEvent::Started, this, &APWPlayerController::StartCrouch);
+	Input->BindAction(CrouchAction, ETriggerEvent::Completed, this, &APWPlayerController::StopCrouch);
+	Input->BindAction(FireAction, ETriggerEvent::Started, this, &APWPlayerController::StartFire);
+	Input->BindAction(FireAction, ETriggerEvent::Completed, this, &APWPlayerController::StopFire);
+	Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &APWPlayerController::Reload);
 }
 
 void APWPlayerController::CreateInputBindings()
 {
-	MoveAction = NewObject<UInputAction>(this, TEXT("MoveAction"));
-	MoveAction->ValueType = EInputActionValueType::Axis2D;
-	LookAction = NewObject<UInputAction>(this, TEXT("LookAction"));
-	LookAction->ValueType = EInputActionValueType::Axis2D;
-	JumpAction = NewObject<UInputAction>(this, TEXT("JumpAction"));
-	JumpAction->ValueType = EInputActionValueType::Boolean;
+	const auto MakeAction = [this](const TCHAR* Name, EInputActionValueType ValueType)
+	{
+		UInputAction* Action = NewObject<UInputAction>(this, Name);
+		Action->ValueType = ValueType;
+		return Action;
+	};
+	MoveAction = MakeAction(TEXT("MoveAction"), EInputActionValueType::Axis2D);
+	LookAction = MakeAction(TEXT("LookAction"), EInputActionValueType::Axis2D);
+	JumpAction = MakeAction(TEXT("JumpAction"), EInputActionValueType::Boolean);
+	SprintAction = MakeAction(TEXT("SprintAction"), EInputActionValueType::Boolean);
+	CrouchAction = MakeAction(TEXT("CrouchAction"), EInputActionValueType::Boolean);
+	FireAction = MakeAction(TEXT("FireAction"), EInputActionValueType::Boolean);
+	ReloadAction = MakeAction(TEXT("ReloadAction"), EInputActionValueType::Boolean);
 
 	InputContext = NewObject<UInputMappingContext>(this, TEXT("InputContext"));
 
@@ -62,15 +80,35 @@ void APWPlayerController::CreateInputBindings()
 
 	InputContext->MapKey(LookAction, EKeys::Mouse2D);
 	InputContext->MapKey(JumpAction, EKeys::SpaceBar);
+	InputContext->MapKey(SprintAction, EKeys::LeftShift);
+	InputContext->MapKey(CrouchAction, EKeys::LeftControl);
+	InputContext->MapKey(CrouchAction, EKeys::C);
+	InputContext->MapKey(FireAction, EKeys::LeftMouseButton);
+	InputContext->MapKey(ReloadAction, EKeys::R);
+}
+
+APWCharacter* APWPlayerController::GetSoldier() const
+{
+	return GetPawn<APWCharacter>();
 }
 
 void APWPlayerController::Move(const FInputActionValue& Value)
 {
-	if (APawn* ControlledPawn = GetPawn())
+	if (APWCharacter* Soldier = GetSoldier())
 	{
 		const FVector2D Direction = Value.Get<FVector2D>();
-		ControlledPawn->AddMovementInput(ControlledPawn->GetActorForwardVector(), Direction.Y);
-		ControlledPawn->AddMovementInput(ControlledPawn->GetActorRightVector(), Direction.X);
+		Soldier->AddMovementInput(Soldier->GetActorForwardVector(), Direction.Y);
+		Soldier->AddMovementInput(Soldier->GetActorRightVector(), Direction.X);
+		// Sprinting only works forwards, and firing stops it.
+		Soldier->GetSoldierMovement()->bWantsToSprint = bSprintHeld && Direction.Y > 0.5 && !Soldier->GetRifle()->IsTriggerHeld();
+	}
+}
+
+void APWPlayerController::StopMove()
+{
+	if (APWCharacter* Soldier = GetSoldier())
+	{
+		Soldier->GetSoldierMovement()->bWantsToSprint = false;
 	}
 }
 
@@ -83,16 +121,73 @@ void APWPlayerController::Look(const FInputActionValue& Value)
 
 void APWPlayerController::StartJump()
 {
-	if (ACharacter* ControlledCharacter = GetPawn<ACharacter>())
+	if (APWCharacter* Soldier = GetSoldier())
 	{
-		ControlledCharacter->Jump();
+		Soldier->Jump();
 	}
 }
 
 void APWPlayerController::StopJump()
 {
-	if (ACharacter* ControlledCharacter = GetPawn<ACharacter>())
+	if (APWCharacter* Soldier = GetSoldier())
 	{
-		ControlledCharacter->StopJumping();
+		Soldier->StopJumping();
+	}
+}
+
+void APWPlayerController::StartCrouch()
+{
+	if (APWCharacter* Soldier = GetSoldier())
+	{
+		Soldier->Crouch();
+	}
+}
+
+void APWPlayerController::StopCrouch()
+{
+	if (APWCharacter* Soldier = GetSoldier())
+	{
+		Soldier->UnCrouch();
+	}
+}
+
+void APWPlayerController::StartFire()
+{
+	if (APWCharacter* Soldier = GetSoldier())
+	{
+		Soldier->GetRifle()->SetTriggerHeld(true);
+	}
+}
+
+void APWPlayerController::StopFire()
+{
+	if (APWCharacter* Soldier = GetSoldier())
+	{
+		Soldier->GetRifle()->SetTriggerHeld(false);
+	}
+}
+
+void APWPlayerController::Reload()
+{
+	if (APWCharacter* Soldier = GetSoldier())
+	{
+		Soldier->GetRifle()->Reload();
+	}
+}
+
+void APWPlayerController::ClientKilled_Implementation(const FString& KillerName)
+{
+	if (APWHUD* HUD = GetHUD<APWHUD>())
+	{
+		HUD->ShowDeath(KillerName);
+	}
+}
+
+void APWPlayerController::NotifyHitLanded(bool bKilled)
+{
+	++HitsLanded;
+	if (APWHUD* HUD = GetHUD<APWHUD>())
+	{
+		HUD->ShowHitMarker(bKilled);
 	}
 }

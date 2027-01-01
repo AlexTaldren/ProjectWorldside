@@ -1,0 +1,33 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "PWHUD.generated.h"
+
+class APWCharacter;
+
+/** A plain on-screen display drawn in code: crosshair, hit marker, health, ammo and the death message. */
+UCLASS()
+class APWHUD : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	virtual void DrawHUD() override;
+
+	void ShowHitMarker(bool bKilled);
+	void ShowDeath(const FString& InKillerName);
+
+private:
+	void DrawCrosshair(float Scale);
+	void DrawStatus(const APWCharacter& Soldier, float Scale);
+	void DrawDeath(float Scale);
+	void DrawCentredText(const FString& Text, const FLinearColor& Color, float Y, float Scale);
+
+	FString KillerName;
+	double DeathTime = 0.0;
+	double HitTime = -1.0;
+	double HurtTime = -1.0;
+	float LastHealth = 0.0f;
+	bool bHitKilled = false;
+};
