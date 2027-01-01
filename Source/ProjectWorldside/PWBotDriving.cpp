@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "PWBattlefield.h"
 #include "PWCapturePoint.h"
 #include "PWCharacter.h"
 #include "PWGameState.h"
@@ -61,7 +62,12 @@ void FPWBotBrain::TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, floa
 	// A gunner whose driver has gone waits a while, since a person may have got out to take a base. Then it takes the wheel.
 	const bool bDriverless = Rider.GetSeat() != 0 && !Vehicle.IsSeatTaken(0);
 	SecondsAlone = bDriverless ? SecondsAlone + DeltaSeconds : 0.0f;
-	Soldier.GetUse()->SetHeld(SecondsAlone > 20.0f);
+	constexpr float TestRide = 30.0f;
+	SecondsRiding += DeltaSeconds;
+	const bool bEndTest = bLovesVehicles && SecondsRiding > TestRide && !Vehicle.Flies();
+	// Each try is a fresh press of the key.
+	Soldier.GetUse()->SetHeld((bEndTest || SecondsAlone > 20.0f) && !Soldier.GetUse()->IsHeld());
+	SecondsOnFoot = 10.0f;
 	if (SecondsAlone > 15.0f && SecondsAlone - DeltaSeconds <= 15.0f)
 	{
 		Rider.SwapSeat();
@@ -116,8 +122,9 @@ void FPWBotBrain::DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, cons
 	}
 
 	// As on foot: take the direction closest to the goal that is clear, trying the preferred side first.
-	const FVector Straight = (Destination - Location).GetSafeNormal2D();
-	const double LookAhead = FMath::Min(1400.0, FVector::Dist2D(Destination, Location));
+	const FVector Way = APWBattlefield::FindWay(Location, Destination);
+	const FVector Straight = (Way - Location).GetSafeNormal2D();
+	const double LookAhead = FMath::Min(1400.0, FVector::Dist2D(Way, Location));
 	const FCollisionShape Ball = FCollisionShape::MakeSphere(static_cast<float>(Vehicle.GetDriveRules().Radius));
 	FVector Direction = Straight;
 	for (const double Angle : { 0.0, 20.0, -20.0, 40.0, -40.0, 65.0, -65.0, 90.0, -90.0 })

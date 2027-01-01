@@ -111,17 +111,19 @@ try {
     }
     if ($Vehicles) {
         $counts = @{}
-        foreach ($tag in 'ENTERED', 'HIT', 'DESTROYED') {
+        foreach ($tag in 'ENTERED', 'LEFT', 'HIT', 'DESTROYED') {
             $counts[$tag] = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern "VEHICLE ${tag}: " -CaseSensitive).Count
         }
-        Write-Host "Vehicles were entered $($counts['ENTERED']) times, hit $($counts['HIT']) times and destroyed $($counts['DESTROYED']) times."
+        Write-Host "Vehicles were entered $($counts['ENTERED']) times, left $($counts['LEFT']) times, hit $($counts['HIT']) times and destroyed $($counts['DESTROYED']) times."
         foreach ($i in 1..$Bots) {
             $log = Join-Path $logs "Bot$i.log"
             if (-not (Test-Path $log)) { continue }
             $jumps = @(Select-String -Path $log -Pattern 'VEHICLE CORRECTED by (\d+) cm' | ForEach-Object { [int]$_.Matches[0].Groups[1].Value })
             if ($jumps.Count -gt 0) { Write-Host "Bot ${i}: the server corrected its driving $($jumps.Count) times, by up to $(($jumps | Measure-Object -Maximum).Maximum) cm." }
         }
-        $fightWorked = $counts['ENTERED'] -gt 0 -and $counts['HIT'] -gt 0
+        $refused = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern 'TimeStamp expired').Count
+        Write-Host "The server refused $refused steps on foot for being too old. There should be hardly any."
+        $fightWorked = $counts['ENTERED'] -gt 0 -and $counts['HIT'] -gt 0 -and $refused -lt 50
     }
 }
 catch {

@@ -177,6 +177,15 @@ void UPWRiderComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	{
 		Vehicle->Coast(DeltaTime); // The driver's connection has gone quiet.
 	}
+	if (Soldier->HasAuthority() && !Soldier->IsLocallyControlled())
+	{
+		// The player's PC sends no steps on foot during a ride. Without this, the server would take the whole ride for a gap in
+		// the connection, and make up for it when the soldier gets out.
+		if (FNetworkPredictionData_Server_Character* Data = Soldier->GetCharacterMovement()->GetPredictionData_Server_Character())
+		{
+			Data->ServerTimeStamp = GetWorld()->GetTimeSeconds();
+		}
+	}
 	Soldier->SetActorLocation(Vehicle->GetActorLocation(), false, nullptr, ETeleportType::TeleportPhysics);
 }
 

@@ -43,7 +43,7 @@ APWTank::APWTank()
 	Rules.Radius = 160.0;
 	SetUp(EPWFaction::Compact, TEXT("Tank"), 1000.0f, 0.2f, Rules);
 	ShapeHull(FVector(5.4, 3.4, 2.0), FVector(0, 0, -55));
-	SetCamera(1000.0, 260.0);
+	SetCamera(1250.0, 340.0);
 
 	AddBlock(TEXT("Chassis"), FVector(0, 0, -70), FVector(5.2, 2.4, 1.0), Plate);
 	AddBlock(TEXT("Nose"), FVector(200, 0, -45), FVector(1.2, 2.2, 0.6), Ochre);
@@ -154,7 +154,7 @@ APWSiegeBeast::APWSiegeBeast()
 	Rules.Radius = 180.0;
 	SetUp(EPWFaction::Brood, TEXT("Siege Beast"), 1200.0f, 0.2f, Rules);
 	ShapeHull(FVector(5.8, 3.4, 2.8), FVector(0, 0, -35));
-	SetCamera(1100.0, 320.0);
+	SetCamera(1300.0, 380.0);
 
 	AddBlock(TEXT("Carapace"), FVector(-20, 0, 0), FVector(4.6, 2.8, 1.6), Chitin);
 	AddBlock(TEXT("Ridge"), FVector(-40, 0, 90), FVector(3.6, 1.6, 0.5), Shell);

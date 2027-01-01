@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "PWBattlefield.h"
 #include "PWCapturePoint.h"
 #include "PWCharacter.h"
 #include "PWGameState.h"
@@ -61,6 +62,7 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 
 	SecondsToNewGoal -= DeltaSeconds;
 	SecondsToThink -= DeltaSeconds;
+	SecondsOnFoot -= DeltaSeconds;
 	if (SecondsToThink <= 0.0f)
 	{
 		SecondsToThink = FMath::FRandRange(0.25f, 0.45f);
@@ -73,6 +75,7 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 		return;
 	}
 
+	SecondsRiding = 0.0f;
 	const AActor* Enemy = IsTargetAlive(Target.Get()) ? Target.Get() : nullptr;
 	const APWCapturePoint* Base = Goal.Get();
 	const bool bAtConsole = Base && Soldier.GetUse()->FindPoint() == Base;
@@ -120,7 +123,7 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 void FPWBotBrain::Think(APWCharacter& Soldier)
 {
 	Target = FindTarget(Soldier, Soldier.IsRiding() ? SightDistance * 2.0 : SightDistance);
-	Ride = Soldier.IsRiding() ? nullptr : ChooseVehicle(Soldier);
+	Ride = Soldier.IsRiding() || SecondsOnFoot > 0.0f ? nullptr : ChooseVehicle(Soldier);
 	ChooseGoal(Soldier);
 }
 
@@ -241,9 +244,10 @@ void FPWBotBrain::Shoot(APWCharacter& Soldier, const AActor& Enemy, float DeltaS
 	Soldier.GetWeapon()->SetTriggerHeld(bBurst && bOnTarget && !bFriendInTheWay && !IsBlocked(Soldier, Eye, Enemy.GetActorLocation(), &Enemy));
 }
 
-void FPWBotBrain::Walk(APWCharacter& Soldier, const FVector& Destination, float DeltaSeconds)
+void FPWBotBrain::Walk(APWCharacter& Soldier, const FVector& FinalDestination, float DeltaSeconds)
 {
 	const FVector Location = Soldier.GetActorLocation();
+	const FVector Destination = APWBattlefield::FindWay(Location, FinalDestination);
 
 	// Someone who has hardly moved is caught on something. Jump, and try the other way round.
 	bool bJump = false;

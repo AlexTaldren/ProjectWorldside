@@ -14,9 +14,9 @@ APWVehiclePad::APWVehiclePad()
 	bAlwaysRelevant = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Static);
-	// Neither part blocks anything, so that vehicles can roll over them.
+	// The sign is at a corner, out of the way of the camera behind the vehicle. Neither part blocks anything, so that vehicles can roll over them.
 	Slab = PWBlocks::Add(*this, RootComponent, TEXT("Slab"), FVector(0, 0, 3), FVector(8, 6, 0.1), false);
-	Sign = PWBlocks::Add(*this, RootComponent, TEXT("Sign"), FVector(-380, 0, 300), FVector(0.3, 0.3, 6), false);
+	Sign = PWBlocks::Add(*this, RootComponent, TEXT("Sign"), FVector(-380, 285, 150), FVector(0.3, 0.3, 3), false);
 }
 
 void APWVehiclePad::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

@@ -152,10 +152,11 @@ void APWHUD::DrawRide(const APWCharacter& Soldier, float Scale)
 	{
 		Keys += Vehicle.FindFreeSeat() == INDEX_NONE ? TEXT("(other seat taken)    ") : TEXT("F: change seat    ");
 	}
-	DrawCentredText(FString::Printf(TEXT("%s    %sE: get out"), *Vehicle.GetDisplayName(), *Keys), FLinearColor::White, Canvas->ClipY - 60.0f * Scale, 1.1f * Scale);
+	// Above the health bar, so that nothing covers the vehicle.
+	DrawShadowedText(FString::Printf(TEXT("%s    %sE: get out"), *Vehicle.GetDisplayName(), *Keys), FLinearColor::White, 50.0f * Scale, Canvas->ClipY - 165.0f * Scale, 1.3f * Scale);
 	if (Vehicle.Flies())
 	{
-		DrawCentredText(FString::Printf(TEXT("%.0f m high"), (Vehicle.GetActorLocation().Z - Vehicle.GetDriveRules().Radius) / 100.0), FLinearColor::White, Canvas->ClipY - 100.0f * Scale, 1.1f * Scale);
+		DrawCentredText(FString::Printf(TEXT("%.0f m high"), (Vehicle.GetActorLocation().Z - Vehicle.GetDriveRules().Radius) / 100.0), FLinearColor::White, Canvas->ClipY - 60.0f * Scale, 1.5f * Scale);
 	}
 }
 
@@ -230,7 +231,7 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 			DrawTextAt(State->GetPlayerName(), PWFaction::TextColor(Soldier.GetFaction()), Screen.X, Screen.Y - 40.0f * Scale, 1.5f * Scale);
 		}
 	}
-	// Vehicles of this side, bright if they have room.
+	// Vehicles of this side.
 	constexpr double VehicleNameDistance = 10000.0;
 	for (TActorIterator<APWVehicle> It(GetWorld()); It; ++It)
 	{
@@ -243,8 +244,8 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 		if (Screen.Z > 0.0 && Distance < VehicleNameDistance)
 		{
 			const bool bRoom = It->FindFreeSeat() != INDEX_NONE;
-			DrawTextAt(FString::Printf(TEXT("%s%s  %.0f m"), *It->GetDisplayName(), It->HasCrew() ? TEXT("") : TEXT(" (empty)"), Distance / 100.0),
-				PWFaction::TextColor(Soldier.GetFaction()) * (bRoom ? 1.0f : 0.5f), Screen.X, Screen.Y, 1.3f * Scale);
+			DrawTextAt(FString::Printf(TEXT("%s%s  %.0f m"), *It->GetDisplayName(), !It->HasCrew() ? TEXT(" (empty)") : bRoom ? TEXT("") : TEXT(" (full)"), Distance / 100.0),
+				PWFaction::TextColor(Soldier.GetFaction()), Screen.X, Screen.Y, 1.3f * Scale);
 		}
 	}
 	// A marker that would land on another one moves down below it.

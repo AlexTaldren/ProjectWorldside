@@ -20,7 +20,7 @@ class FPWBotBrain
 public:
 	void Tick(APWCharacter& Soldier, float DeltaSeconds);
 
-	/** For tests: always look for a vehicle, and a free one is enough. */
+	/** For tests: always look for a vehicle, and a free one is enough. Get out now and then, to test that too. */
 	bool bLovesVehicles = false;
 
 private:
@@ -43,7 +43,7 @@ private:
 
 	void Aim(APWCharacter& Soldier, const FVector& At, float DeltaSeconds) const;
 	void Shoot(APWCharacter& Soldier, const AActor& Enemy, float DeltaSeconds);
-	void Walk(APWCharacter& Soldier, const FVector& Destination, float DeltaSeconds);
+	void Walk(APWCharacter& Soldier, const FVector& FinalDestination, float DeltaSeconds);
 
 	TWeakObjectPtr<APWCharacter> LastSoldier;
 	TWeakObjectPtr<AActor> Target;
@@ -66,6 +66,10 @@ private:
 	/** Some soldiers look for a vehicle in this life, and others stay on foot to take bases. */
 	bool bWantsVehicle = false;
 	float SecondsReversing = 0.0f;
+
+	/** For tests: how long this ride has lasted, and how long to walk after it. */
+	float SecondsRiding = 0.0f;
+	float SecondsOnFoot = 0.0f;
 	float SecondsAlone = 0.0f;
 	double OrbitAngle = 0.0;
 };

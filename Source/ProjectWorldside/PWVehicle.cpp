@@ -228,6 +228,7 @@ void APWVehicle::Leave(APWCharacter& Soldier)
 	}
 	Riders[Soldier.GetRider()->GetSeat()] = nullptr;
 	UpdateTakenSeats();
+	UE_LOG(LogWorldside, Display, TEXT("VEHICLE LEFT: %s got out of a %s"), *APWGameMode::GetPlayerLabel(Soldier.GetController()), *DisplayName);
 	if (!Soldier.IsActorBeingDestroyed())
 	{
 		Soldier.GetRider()->SetRide(nullptr, 0, FindExit());

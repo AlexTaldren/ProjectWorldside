@@ -36,6 +36,9 @@ public:
 	/** The closest place inside the edges of the map and under the ceiling for flyers. Margin is the distance from the edge walls. */
 	static FVector KeepInside(const FVector& Location, double Margin);
 
+	/** Where to head first on the way to a place: through the best gate, if a home wall lies between. For bots. */
+	static FVector FindWay(const FVector& From, const FVector& To);
+
 private:
 	/** Server only. Two ground and two air vehicles for each side, in its home. */
 	void SpawnVehiclePads();
@@ -49,6 +52,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> Ground;
+
+	/** Only to look at: the land beyond the edges, which flyers can see. */
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> FarGround;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Edges;
