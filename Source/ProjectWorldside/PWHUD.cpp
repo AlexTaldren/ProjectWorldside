@@ -156,7 +156,7 @@ void APWHUD::DrawRide(const APWCharacter& Soldier, float Scale)
 	DrawShadowedText(FString::Printf(TEXT("%s    %sE: get out"), *Vehicle.GetDisplayName(), *Keys), FLinearColor::White, 50.0f * Scale, Canvas->ClipY - 165.0f * Scale, 1.3f * Scale);
 	if (Vehicle.Flies())
 	{
-		DrawCentredText(FString::Printf(TEXT("%.0f m high"), (Vehicle.GetActorLocation().Z - Vehicle.GetDriveRules().Radius) / 100.0), FLinearColor::White, Canvas->ClipY - 60.0f * Scale, 1.5f * Scale);
+		DrawShadowedText(FString::Printf(TEXT("%.0f m high"), (Vehicle.GetActorLocation().Z - Vehicle.GetDriveRules().Radius) / 100.0), FLinearColor::White, 370.0f * Scale, Canvas->ClipY - 82.0f * Scale, 1.5f * Scale);
 	}
 }
 

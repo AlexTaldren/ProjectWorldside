@@ -145,6 +145,9 @@ private:
 	/** Hides the soldier and stops their own movement, or puts them back on their feet. Does nothing if that is done already. */
 	void ApplyRide();
 
+	/** Server only. Stops a ride from looking like a break in the player's connection. */
+	void KeepWalkingClock();
+
 	void UpdateDriving(float Seconds);
 	void UpdateAim(float Seconds);
 	void UpdateGun();
@@ -175,4 +178,6 @@ private:
 	double DriveAllowance = 0.0;
 	double LastDriveTime = 0.0;
 	double LastStateTime = 0.0;
+	double WaitForStepUntil = 0.0;
+	float LastStepStamp = 0.0f;
 };

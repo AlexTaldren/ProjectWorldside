@@ -157,6 +157,7 @@ void UPWRiderComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
 	ApplyRide(); // Catches a vehicle that vanished.
+	KeepWalkingClock();
 	APWVehicle* Vehicle = Ride.Vehicle;
 	if (!Vehicle)
 	{
@@ -177,16 +178,36 @@ void UPWRiderComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	{
 		Vehicle->Coast(DeltaTime); // The driver's connection has gone quiet.
 	}
-	if (Soldier->HasAuthority() && !Soldier->IsLocallyControlled())
-	{
-		// The player's PC sends no steps on foot during a ride. Without this, the server would take the whole ride for a gap in
-		// the connection, and make up for it when the soldier gets out.
-		if (FNetworkPredictionData_Server_Character* Data = Soldier->GetCharacterMovement()->GetPredictionData_Server_Character())
-		{
-			Data->ServerTimeStamp = GetWorld()->GetTimeSeconds();
-		}
-	}
 	Soldier->SetActorLocation(Vehicle->GetActorLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void UPWRiderComponent::KeepWalkingClock()
+{
+	// The player's PC sends no steps on foot during a ride. The server would take that for a gap in the connection, move the
+	// soldier's clock ahead by as long as the ride took, and then refuse the real steps for being too old. So tell it that
+	// all is well during the ride, and after it until the first new step arrives.
+	constexpr double LongestWait = 1.0;
+	const APWCharacter* Soldier = GetSoldier();
+	if (!Soldier->HasAuthority() || Soldier->IsLocallyControlled() || (!IsRiding() && Now() > WaitForStepUntil))
+	{
+		return;
+	}
+	FNetworkPredictionData_Server_Character* Data = Soldier->GetCharacterMovement()->GetPredictionData_Server_Character();
+	if (!Data)
+	{
+		return;
+	}
+	if (IsRiding())
+	{
+		WaitForStepUntil = Now() + LongestWait;
+		LastStepStamp = Data->CurrentClientTimeStamp;
+	}
+	else if (Data->CurrentClientTimeStamp != LastStepStamp)
+	{
+		WaitForStepUntil = 0.0;
+		return;
+	}
+	Data->ServerTimeStamp = GetWorld()->GetTimeSeconds();
 }
 
 // --- Driving ---
