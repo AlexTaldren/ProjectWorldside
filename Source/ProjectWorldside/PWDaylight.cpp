@@ -19,4 +19,7 @@ void PWDaylight::Add(AActor& Actor, USceneComponent* Parent)
 	SkyLight->SetupAttachment(Parent);
 	SkyLight->SetMobility(EComponentMobility::Movable);
 	SkyLight->bRealTimeCapture = true;
+	// Strong light from every direction, so that soldiers in the shade can still be seen.
+	SkyLight->Intensity = 3.0f;
+	SkyLight->bLowerHemisphereIsBlack = false;
 }
