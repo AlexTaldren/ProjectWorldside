@@ -205,7 +205,7 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 			{
 				if (FMath::Abs(Placed[Index].X - Spot.X) < MarkerWidth && FMath::Abs(Placed[Index].Y - Spot.Y) < MarkerHeight)
 				{
-					Spot.Y = Placed[Index].Y + MarkerHeight;
+					Spot.Y = Placed[Index].Y + MarkerHeight + 1.0;
 					Index = -1; // It may now be on top of another one.
 				}
 			}
