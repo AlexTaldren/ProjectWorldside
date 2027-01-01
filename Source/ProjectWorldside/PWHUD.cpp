@@ -84,7 +84,7 @@ void APWHUD::DrawCrosshair(float Scale)
 void APWHUD::DrawStatus(const APWCharacter& Soldier, float Scale)
 {
 	UFont* Font = GEngine->GetLargeFont();
-	const float TextScale = 1.5f * Scale;
+	const float TextScale = 2.0f * Scale;
 	const float Margin = 50.0f * Scale;
 	const float BarWidth = 300.0f * Scale;
 	const float BarHeight = 18.0f * Scale;
@@ -94,21 +94,29 @@ void APWHUD::DrawStatus(const APWCharacter& Soldier, float Scale)
 	const float Fraction = Health.GetHealth() / Health.GetMaxHealth();
 	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), Margin, BarY, BarWidth, BarHeight);
 	DrawRect(Fraction > 0.3f ? FLinearColor(0.75f, 0.6f, 0.2f) : FLinearColor(0.8f, 0.1f, 0.05f), Margin, BarY, BarWidth * Fraction, BarHeight);
-	DrawText(FString::Printf(TEXT("%d"), FMath::CeilToInt32(Health.GetHealth())), FLinearColor::White, Margin, BarY - 40.0f * Scale, Font, TextScale);
+	DrawShadowedText(FString::Printf(TEXT("%d"), FMath::CeilToInt32(Health.GetHealth())), FLinearColor::White, Margin, BarY - 50.0f * Scale, TextScale);
 
 	const UPWRifleComponent& Rifle = *Soldier.GetRifle();
 	const FString Ammo = Rifle.IsReloading() ? FString(TEXT("RELOADING")) : FString::Printf(TEXT("%d / %d"), Rifle.GetAmmo(), Rifle.GetMagazineSize());
 	float Width = 0.0f;
 	float Height = 0.0f;
 	GetTextSize(Ammo, Width, Height, Font, TextScale);
-	DrawText(Ammo, FLinearColor::White, Canvas->ClipX - Margin - Width, Canvas->ClipY - Margin - Height, Font, TextScale);
+	DrawShadowedText(Ammo, FLinearColor::White, Canvas->ClipX - Margin - Width, Canvas->ClipY - Margin - Height, TextScale);
 }
 
 void APWHUD::DrawDeath(float Scale)
 {
 	const double SecondsLeft = DeathTime + APWGameMode::RespawnSeconds - GetWorld()->GetTimeSeconds();
-	DrawCentredText(FString::Printf(TEXT("KILLED BY %s"), *KillerName), FLinearColor(1.0f, 0.25f, 0.15f), Canvas->ClipY * 0.4f, 2.0f * Scale);
+	DrawCentredText(FString::Printf(TEXT("KILLED BY %s"), *KillerName), FLinearColor(1.0f, 0.1f, 0.05f), Canvas->ClipY * 0.4f, 2.0f * Scale);
 	DrawCentredText(FString::Printf(TEXT("Respawning in %d"), FMath::Max(0, FMath::CeilToInt32(SecondsLeft))), FLinearColor::White, Canvas->ClipY * 0.4f + 60.0f * Scale, 1.5f * Scale);
+}
+
+void APWHUD::DrawShadowedText(const FString& Text, const FLinearColor& Color, float X, float Y, float Scale)
+{
+	UFont* Font = GEngine->GetLargeFont();
+	const float Offset = FMath::Max(1.0f, 1.5f * Scale);
+	DrawText(Text, FLinearColor(0.0f, 0.0f, 0.0f, 0.9f), X + Offset, Y + Offset, Font, Scale);
+	DrawText(Text, Color, X, Y, Font, Scale);
 }
 
 void APWHUD::DrawCentredText(const FString& Text, const FLinearColor& Color, float Y, float Scale)
@@ -117,5 +125,5 @@ void APWHUD::DrawCentredText(const FString& Text, const FLinearColor& Color, flo
 	float Width = 0.0f;
 	float Height = 0.0f;
 	GetTextSize(Text, Width, Height, Font, Scale);
-	DrawText(Text, Color, (Canvas->ClipX - Width) / 2.0f, Y, Font, Scale);
+	DrawShadowedText(Text, Color, (Canvas->ClipX - Width) / 2.0f, Y, Scale);
 }

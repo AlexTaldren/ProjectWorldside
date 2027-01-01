@@ -43,7 +43,7 @@ try {
     $botOptions = '-PWBot -PWBotFight -PWBotSeconds=0'
     if (-not $Hard) { $botOptions += ' -PWBotEasy' }
     for ($i = 1; $i -le $Bots; $i++) {
-        $started += Start-Hidden "Bot$i.log" "127.0.0.1:$Port -game $botOptions"
+        $started += Start-Hidden "Bot$i.log" "127.0.0.1:$Port -game $botOptions -ExecCmds=`"t.MaxFPS 60`""
     }
     $game.WaitForExit()
 }
