@@ -9,11 +9,13 @@ UStaticMeshComponent* PWBlocks::Add(AActor& Actor, USceneComponent* Parent, cons
 {
 	// The engine's cube is one metre wide, so a scale is a size in metres.
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> PaintFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 
 	UStaticMeshComponent* Block = Actor.CreateDefaultSubobject<UStaticMeshComponent>(Name);
 	Block->SetupAttachment(Parent);
 	Block->SetMobility(Parent->Mobility);
 	Block->SetStaticMesh(CubeFinder.Object);
+	Block->SetMaterial(0, PaintFinder.Object);
 	Block->SetRelativeLocation(Location);
 	Block->SetRelativeScale3D(SizeInMetres);
 	if (bSolid)

@@ -65,7 +65,7 @@ try {
 
     Write-Host "Server is up. Sending in $Bots bots for $Seconds seconds."
     foreach ($i in 1..$Bots) {
-        $botProcesses += Start-Unreal "Bot$i.log" "127.0.0.1:$Port -game $botOptions"
+        $botProcesses += Start-Unreal "Bot$i.log" "127.0.0.1:$Port -game $botOptions -ExecCmds=`"t.MaxFPS 60`""
     }
 
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds + $Seconds + 60)
