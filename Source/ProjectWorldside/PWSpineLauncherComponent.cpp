@@ -2,7 +2,9 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "PWCharacter.h"
+#include "PWGameMode.h"
 #include "PWHitRewindSubsystem.h"
+#include "ProjectWorldside.h"
 
 UPWSpineLauncherComponent::UPWSpineLauncherComponent()
 {
@@ -16,6 +18,20 @@ UPWSpineLauncherComponent::UPWSpineLauncherComponent()
 	Rules.SecondsPerRegrow = 0.12;
 	Rules.RegrowDelay = 1.0;
 	SetUp(Rules);
+}
+
+FVector UPWSpineLauncherComponent::GetAimPoint(const AActor& Target) const
+{
+	const FVector Location = Target.GetActorLocation();
+	const double Seconds = FVector::Dist(Location, GetSoldier()->GetPawnViewLocation()) / Speed;
+	return Location + Target.GetVelocity() * Seconds + FVector(0.0, 0.0, 0.5 * Gravity * Seconds * Seconds);
+}
+
+void UPWSpineLauncherComponent::LogShot(const FSpine& Spine, bool bHit) const
+{
+	UE_LOG(LogWorldside, Verbose, TEXT("SHOT: %s %s, off centre %.0f cm, lag %.0f ms, server frame %.0f ms"),
+		*APWGameMode::GetPlayerLabel(GetSoldier()->GetController()), bHit ? TEXT("hit") : TEXT("missed"),
+		Spine.OffCentre, Spine.LagSeconds * 1000.0, GetWorld()->GetDeltaSeconds() * 1000.0);
 }
 
 void UPWSpineLauncherComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -62,6 +78,7 @@ void UPWSpineLauncherComponent::AddSpine(const FVector& Origin, const FVector& D
 	Spine.Time = StartTime;
 	Spine.EndTime = StartTime + FlightSeconds;
 	Spine.bReal = bReal;
+	Spine.LagSeconds = Now() - StartTime;
 	if (Advance(Spine))
 	{
 		Spines.Add(Spine);
@@ -83,6 +100,10 @@ bool UPWSpineLauncherComponent::Advance(FSpine& Spine)
 		Spine.Velocity.Z -= Gravity * Step;
 
 		const FPWShotResult Shot = Hits->TraceShot(*GetSoldier(), Spine.Position, Direction, Distance, Spine.Time);
+		if (Shot.OffCentre >= 0.0 && (Spine.OffCentre < 0.0 || Shot.OffCentre < Spine.OffCentre))
+		{
+			Spine.OffCentre = Shot.OffCentre;
+		}
 		const bool bStopped = Shot.Victim || Shot.Vehicle || FVector::DistSquared(Shot.End, Spine.Position + Move) > 1.0;
 		if (!Spine.bReal)
 		{
@@ -94,7 +115,7 @@ bool UPWSpineLauncherComponent::Advance(FSpine& Spine)
 		}
 		else if (Shot.Victim)
 		{
-			HitSoldier(*Shot.Victim, FVector::Dist(Spine.Start, Shot.End), Now() - Spine.Time);
+			HitSoldier(*Shot.Victim, FVector::Dist(Spine.Start, Shot.End), Spine.LagSeconds);
 		}
 		else if (Shot.Vehicle)
 		{
@@ -102,9 +123,21 @@ bool UPWSpineLauncherComponent::Advance(FSpine& Spine)
 		}
 		if (bStopped)
 		{
+			if (Spine.bReal)
+			{
+				LogShot(Spine, Shot.Victim != nullptr);
+			}
 			return false;
 		}
 		Spine.Position += Move;
 	}
-	return Spine.Time < Spine.EndTime;
+	if (Spine.Time < Spine.EndTime)
+	{
+		return true;
+	}
+	if (Spine.bReal)
+	{
+		LogShot(Spine, false);
+	}
+	return false;
 }

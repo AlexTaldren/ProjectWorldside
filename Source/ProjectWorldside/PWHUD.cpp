@@ -187,6 +187,7 @@ void APWHUD::DrawBases(float Scale)
 		const FPWCaptureState& State = Point->GetState();
 		FLinearColor Color = PWFaction::Color(State.Holder);
 		Color.A = 0.75f;
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f), X - 3.0f * Scale, Y - 3.0f * Scale, Width + 6.0f * Scale, Height + 6.0f * Scale);
 		DrawRect(Color, X, Y, Width, Height);
 		DrawTextAt(Point->GetDisplayName(), FLinearColor::White, X + Width / 2.0f, Y + 4.0f * Scale, 1.2f * Scale);
 		if (State.Attacker != EPWFaction::None)
@@ -226,7 +227,7 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 		const APlayerState* State = It->GetPlayerState();
 		if (State && FVector::Dist(It->GetActorLocation(), Soldier.GetActorLocation()) < NameDistance)
 		{
-			DrawTextAt(State->GetPlayerName(), Color, Screen.X, Screen.Y - 30.0f * Scale, 0.9f * Scale);
+			DrawTextAt(State->GetPlayerName(), PWFaction::TextColor(Soldier.GetFaction()), Screen.X, Screen.Y - 40.0f * Scale, 1.5f * Scale);
 		}
 	}
 	// Vehicles of this side, bright if they have room.
@@ -243,9 +244,13 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 		{
 			const bool bRoom = It->FindFreeSeat() != INDEX_NONE;
 			DrawTextAt(FString::Printf(TEXT("%s%s  %.0f m"), *It->GetDisplayName(), It->HasCrew() ? TEXT("") : TEXT(" (empty)"), Distance / 100.0),
-				bRoom ? Color : Color * 0.5f, Screen.X, Screen.Y, 1.0f * Scale);
+				PWFaction::TextColor(Soldier.GetFaction()) * (bRoom ? 1.0f : 0.5f), Screen.X, Screen.Y, 1.3f * Scale);
 		}
 	}
+	// A marker that would land on another one moves down below it.
+	const float MarkerWidth = 340.0f * Scale;
+	const float MarkerHeight = 34.0f * Scale;
+	TArray<FVector2D> Placed;
 	for (TActorIterator<APWCapturePoint> It(GetWorld()); It; ++It)
 	{
 		if (!It->CanUse(Soldier.GetFaction()))
@@ -257,7 +262,18 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 		{
 			const TCHAR* What = It->GetState().Holder == Soldier.GetFaction() ? TEXT("DEFEND") : TEXT("TAKE");
 			const double Metres = FVector::Dist2D(It->GetActorLocation(), Soldier.GetActorLocation()) / 100.0;
-			DrawTextAt(FString::Printf(TEXT("%s %s  %.0f m"), What, *It->GetDisplayName(), Metres), FLinearColor::White, Screen.X, Screen.Y, 1.1f * Scale);
+			// Below the row of bases, even when the base is up close.
+			FVector2D Spot(Screen.X, FMath::Max(Screen.Y, 110.0 * Scale));
+			for (int32 Index = 0; Index < Placed.Num(); ++Index)
+			{
+				if (FMath::Abs(Placed[Index].X - Spot.X) < MarkerWidth && FMath::Abs(Placed[Index].Y - Spot.Y) < MarkerHeight)
+				{
+					Spot.Y = Placed[Index].Y + MarkerHeight + 1.0;
+					Index = -1; // It may now be on top of another one.
+				}
+			}
+			Placed.Add(Spot);
+			DrawTextAt(FString::Printf(TEXT("%s %s  %.0f m"), What, *It->GetDisplayName(), Metres), FLinearColor::White, Spot.X, Spot.Y, 1.3f * Scale);
 		}
 	}
 }
@@ -300,7 +316,7 @@ void APWHUD::DrawWarnings(const APWCharacter& Soldier, float Scale)
 	if (GameState->Winner != EPWFaction::None)
 	{
 		DrawCentredText(FString::Printf(TEXT("%s HOLDS EVERY BASE"), *FString(PWFaction::Name(GameState->Winner)).ToUpper()),
-			PWFaction::Color(GameState->Winner), Canvas->ClipY * 0.2f, 2.2f * Scale);
+			PWFaction::TextColor(GameState->Winner), Canvas->ClipY * 0.2f, 2.2f * Scale);
 		DrawCentredText(TEXT("The war starts again in a moment"), FLinearColor::White, Canvas->ClipY * 0.2f + 60.0f * Scale, 1.3f * Scale);
 	}
 	const EPWFaction Home = APWBattlefield::GetHomeAt(Soldier.GetActorLocation());
@@ -312,7 +328,7 @@ void APWHUD::DrawWarnings(const APWCharacter& Soldier, float Scale)
 	{
 		DrawCentredText(FString::Printf(TEXT("You killed %s, who is on your side"), *TeamKillVictim), Red, Canvas->ClipY * 0.72f, 1.4f * Scale);
 	}
-	DrawShadowedText(FString::Printf(TEXT("%s    T: switch sides"), PWFaction::Name(Soldier.GetFaction())), PWFaction::Color(Soldier.GetFaction()),
+	DrawShadowedText(FString::Printf(TEXT("%s    T: switch sides"), PWFaction::Name(Soldier.GetFaction())), PWFaction::TextColor(Soldier.GetFaction()),
 		50.0f * Scale, 24.0f * Scale, 1.3f * Scale);
 }
 

@@ -217,11 +217,7 @@ void FPWBotBrain::Shoot(APWCharacter& Soldier, const AActor& Enemy, float DeltaS
 		SecondsToBurstChange = bBurst ? FMath::FRandRange(0.4f, 0.9f) : FMath::FRandRange(0.5f, 1.2f);
 	}
 
-	FVector At = Enemy.GetActorLocation();
-	if (const double Speed = Soldier.GetWeapon()->GetShotSpeed(); Speed > 0.0)
-	{
-		At += Enemy.GetVelocity() * (FVector::Dist(At, Soldier.GetActorLocation()) / Speed);
-	}
+	const FVector At = Soldier.GetWeapon()->GetAimPoint(Enemy);
 	Aim(Soldier, At, DeltaSeconds);
 
 	// Don't shoot through friends: friendly fire does full damage.
