@@ -69,6 +69,7 @@ bool UPWBotSubsystem::Tick(float DeltaSeconds)
 	}
 
 	SecondsPlaying += DeltaSeconds;
+	++FramesPlaying;
 	if (Soldier && Soldier->GetActorLocation().Z < -500.0)
 	{
 		Finish(false, TEXT("fell through the floor"));
@@ -90,8 +91,8 @@ bool UPWBotSubsystem::Tick(float DeltaSeconds)
 	if (PlaySeconds > 0.0f && SecondsPlaying >= PlaySeconds)
 	{
 		const double Metres = DistanceMoved / 100.0;
-		Finish(Metres > 2.0, FString::Printf(TEXT("played %.0f seconds, moved %.0f metres and landed %d hits"),
-			SecondsPlaying, Metres, Player ? Player->GetHitsLanded() : 0));
+		Finish(Metres > 2.0, FString::Printf(TEXT("played %.0f seconds, moved %.0f metres and landed %d hits at %.0f frames a second"),
+			SecondsPlaying, Metres, Player ? Player->GetHitsLanded() : 0, FramesPlaying / SecondsPlaying));
 	}
 	return true;
 }
@@ -165,9 +166,18 @@ void UPWBotSubsystem::Fight(APWCharacter& Soldier, float DeltaSeconds)
 	const bool bShoot = !bBlocked && FVector::Dist(Eye, Aim) < FiringDistance;
 	Rifle->SetTriggerHeld(bShoot);
 
-	// Step from side to side while shooting, so that the server's check for lag gets a real test.
-	const double Sideways = bShoot ? (FMath::Fmod(SecondsPlaying, 2.0f) < 1.0f ? 1.0 : -1.0) : (bBlocked ? 1.0 : 0.0);
-	Soldier.AddMovementInput(Soldier.GetActorRightVector(), Sideways);
+	// Step to a random side while shooting, so that the server's check for lag gets a real test, and while something
+	// is in the way. If two bots always stepped the same way, they could circle the same cover for ever.
+	SecondsToNextSide -= DeltaSeconds;
+	if (SecondsToNextSide <= 0.0f)
+	{
+		SecondsToNextSide = FMath::FRandRange(0.8f, 2.0f);
+		Side = FMath::RandBool() ? 1.0 : -1.0;
+	}
+	if (bShoot || bBlocked)
+	{
+		Soldier.AddMovementInput(Soldier.GetActorRightVector(), Side);
+	}
 	if (!bShoot)
 	{
 		Soldier.AddMovementInput(Soldier.GetActorForwardVector());

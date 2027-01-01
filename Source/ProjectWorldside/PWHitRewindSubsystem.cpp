@@ -58,7 +58,12 @@ FPWShotResult UPWHitRewindSubsystem::TraceShot(const APWCharacter& Shooter, cons
 		FVector OnTarget;
 		FMath::SegmentDistToSegmentSafe(Origin, WallEnd, Then.Center - HalfLine, Then.Center + HalfLine, OnBullet, OnTarget);
 		const double DistanceSquared = FVector::DistSquared(Origin, OnBullet);
-		if (FVector::DistSquared(OnBullet, OnTarget) <= Radius * Radius && DistanceSquared < NearestSquared)
+		const double OffCentre = FVector::Dist(OnBullet, OnTarget);
+		if (Result.OffCentre < 0.0 || OffCentre < Result.OffCentre)
+		{
+			Result.OffCentre = OffCentre;
+		}
+		if (OffCentre <= Radius && DistanceSquared < NearestSquared)
 		{
 			NearestSquared = DistanceSquared;
 			Result.Victim = Target;

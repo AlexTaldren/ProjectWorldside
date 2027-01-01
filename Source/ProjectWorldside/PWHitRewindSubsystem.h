@@ -13,6 +13,9 @@ struct FPWShotResult
 
 	/** The soldier it hit, if any. */
 	APWCharacter* Victim = nullptr;
+
+	/** How far the bullet passed from the middle line of the nearest soldier, or -1 if there was none. */
+	double OffCentre = -1.0;
 };
 
 /**

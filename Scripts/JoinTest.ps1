@@ -44,7 +44,9 @@ $passed = 0
 $fightWorked = -not $Fight
 try {
     Write-Host 'Starting the server. The first run can take a few minutes.'
-    $server = Start-Unreal 'Server.log' "-server -port=$Port"
+    $serverOptions = "-server -port=$Port"
+    if ($Fight) { $serverOptions += ' -LogCmds="LogWorldside Verbose"' }
+    $server = Start-Unreal 'Server.log' $serverOptions
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while (-not (Test-Log 'Server.log' 'Engine is initialized')) {
         if ($server.HasExited) { throw 'The server closed before it was ready.' }
@@ -80,6 +82,13 @@ try {
             $counts[$tag] = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern "LogWorldside: (Display: )?${tag}: " -CaseSensitive).Count
         }
         Write-Host "The server saw $($counts['HIT']) hits, $($counts['KILL']) kills and $($counts['RESPAWNED']) respawns."
+        $shots = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern 'SHOT: .* (hit|missed), off centre (-?\d+) cm, lag (-?\d+) ms')
+        if ($shots.Count -gt 0) {
+            $offCentre = @($shots | ForEach-Object { [int]$_.Matches[0].Groups[2].Value } | Sort-Object)
+            $lags = @($shots | ForEach-Object { [int]$_.Matches[0].Groups[3].Value } | Sort-Object)
+            $middle = [int][Math]::Floor($shots.Count / 2)
+            Write-Host "Out of $($shots.Count) shots, the middle one was $($offCentre[$middle]) cm off centre, with a lag of $($lags[$middle]) ms."
+        }
         $fightWorked = $counts['KILL'] -gt 0 -and $counts['RESPAWNED'] -gt 0
     }
 }

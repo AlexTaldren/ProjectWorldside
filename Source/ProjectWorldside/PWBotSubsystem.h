@@ -46,6 +46,9 @@ private:
 	float SecondsWaiting = 0.0f;
 	float SecondsPlaying = 0.0f;
 	float SecondsToNextTurn = 0.0f;
+	float SecondsToNextSide = 0.0f;
+	double Side = 1.0;
+	int32 FramesPlaying = 0;
 	bool bFight = false;
 	bool bJoined = false;
 	bool bFinished = false;

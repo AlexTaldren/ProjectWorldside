@@ -85,8 +85,8 @@ void UPWRifleComponent::Fire()
 	const FVector Direction = Aim.Vector();
 
 	// On a client this clock runs behind the server by the time a message takes to arrive, and so does
-	// everything on the screen. That makes it the moment that the player was looking at.
-	ServerFire(Origin, Direction, GameState->GetServerWorldTimeSeconds());
+	// everything on the screen. The player aimed at the picture from the frame before this one.
+	ServerFire(Origin, Direction, GameState->GetServerWorldTimeSeconds() - GetWorld()->GetDeltaSeconds());
 
 	FVector End = Origin + Direction * Range;
 	FHitResult Wall;
@@ -128,6 +128,11 @@ void UPWRifleComponent::ServerFire_Implementation(FVector_NetQuantize10 Origin, 
 	const double CheckTime = FMath::Clamp(ShotTime, Now() - UPWHitRewindSubsystem::MaxRewindSeconds, Now());
 	const FPWShotResult Shot = GetWorld()->GetSubsystem<UPWHitRewindSubsystem>()->TraceShot(*Soldier, Start, Aim, Range, CheckTime);
 	MulticastShot(Shot.End);
+
+	// For tests: bots aim at the middle of their target, so "off centre" shows how well the rewind matches what they saw.
+	UE_LOG(LogWorldside, Verbose, TEXT("SHOT: %s %s, off centre %.0f cm, lag %.0f ms, server frame %.0f ms"),
+		*APWGameMode::GetPlayerLabel(Soldier->GetController()), Shot.Victim ? TEXT("hit") : TEXT("missed"),
+		Shot.OffCentre, (Now() - ShotTime) * 1000.0, GetWorld()->GetDeltaSeconds() * 1000.0);
 
 	if (Shot.Victim)
 	{
