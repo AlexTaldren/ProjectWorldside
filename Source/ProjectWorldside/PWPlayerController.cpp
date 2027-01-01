@@ -37,8 +37,8 @@ void APWPlayerController::SetupInputComponent()
 	Input->BindAction(SprintAction, ETriggerEvent::Completed, this, &APWPlayerController::StopSprint);
 	Input->BindAction(CrouchAction, ETriggerEvent::Started, this, &APWPlayerController::StartCrouch);
 	Input->BindAction(CrouchAction, ETriggerEvent::Completed, this, &APWPlayerController::StopCrouch);
-	Input->BindAction(FireAction, ETriggerEvent::Started, this, &APWPlayerController::StartFire);
-	Input->BindAction(FireAction, ETriggerEvent::Completed, this, &APWPlayerController::StopFire);
+	Input->BindAction(FireAction, ETriggerEvent::Started, this, &APWPlayerController::PressTrigger);
+	Input->BindAction(FireAction, ETriggerEvent::Completed, this, &APWPlayerController::ReleaseTrigger);
 	Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &APWPlayerController::Reload);
 }
 
@@ -151,7 +151,7 @@ void APWPlayerController::StopCrouch()
 	}
 }
 
-void APWPlayerController::StartFire()
+void APWPlayerController::PressTrigger()
 {
 	if (APWCharacter* Soldier = GetSoldier())
 	{
@@ -159,7 +159,7 @@ void APWPlayerController::StartFire()
 	}
 }
 
-void APWPlayerController::StopFire()
+void APWPlayerController::ReleaseTrigger()
 {
 	if (APWCharacter* Soldier = GetSoldier())
 	{

@@ -25,9 +25,19 @@ void APWGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
 
-	// A real map brings its own player starts, and then this does nothing.
-	if (!TActorIterator<APlayerStart>(GetWorld()))
+	// The project opens Unreal's Entry map until it has one of its own. That map is empty except for a player start,
+	// with nothing to stand on. A real map brings its own ground and player starts, and then this does nothing.
+	UWorld* World = GetWorld();
+	const bool bEntryMap = UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) == TEXT("/Engine/Maps/Entry");
+	if (bEntryMap || !TActorIterator<APlayerStart>(World))
 	{
+		for (TActorIterator<APlayerStart> Start(World); Start; ++Start)
+		{
+			if (!Start->IsA<APlayerStartPIE>())
+			{
+				Start->Destroy();
+			}
+		}
 		SpawnTestArena();
 	}
 }
@@ -55,7 +65,7 @@ void APWGameMode::SpawnTestArena()
 			}
 		}
 	}
-	UE_LOG(LogWorldside, Display, TEXT("Map has no player starts, so the test arena was built."));
+	UE_LOG(LogWorldside, Display, TEXT("The test arena was built."));
 }
 
 void APWGameMode::PostLogin(APlayerController* NewPlayer)

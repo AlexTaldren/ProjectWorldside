@@ -69,6 +69,11 @@ bool UPWBotSubsystem::Tick(float DeltaSeconds)
 	}
 
 	SecondsPlaying += DeltaSeconds;
+	if (Soldier && Soldier->GetActorLocation().Z < -500.0)
+	{
+		Finish(false, TEXT("fell through the floor"));
+		return true;
+	}
 	if (Soldier && Soldier->IsAlive())
 	{
 		TrackDistance(*Soldier);

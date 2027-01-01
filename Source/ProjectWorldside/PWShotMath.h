@@ -75,6 +75,48 @@ private:
 };
 
 /**
+ * A client's estimate of the server's clock. Each time the server sends its clock, the client notes the difference
+ * from its own. The middle value of the last second or so is used, so a stutter on either side can't pull it away.
+ * Unreal's own estimate averages up to 250 readings, so one stutter can leave it wrong for many seconds.
+ */
+struct FPWServerClock
+{
+	static constexpr int32 Capacity = 11;
+
+	void Add(double ServerTime, double LocalTime)
+	{
+		Offsets[Next] = ServerTime - LocalTime;
+		Next = (Next + 1) % Capacity;
+		if (Count < Capacity)
+		{
+			++Count;
+		}
+
+		// Sort a copy by insertion, and take the middle.
+		double Sorted[Capacity];
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			int32 Slot = Index;
+			for (; Slot > 0 && Sorted[Slot - 1] > Offsets[Index]; --Slot)
+			{
+				Sorted[Slot] = Sorted[Slot - 1];
+			}
+			Sorted[Slot] = Offsets[Index];
+		}
+		Offset = Sorted[Count / 2];
+	}
+
+	bool IsReady() const { return Count > 0; }
+	double GetOffset() const { return Offset; }
+
+private:
+	double Offsets[Capacity] = {};
+	double Offset = 0.0;
+	int32 Next = 0;
+	int32 Count = 0;
+};
+
+/**
  * Ammo, fire rate and reloading for one rifle. The player's PC and the server each keep their own copy.
  * The server allows some Slack, because shots that left evenly spaced can arrive bunched up.
  * Slack never raises the average fire rate.

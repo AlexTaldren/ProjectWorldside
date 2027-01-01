@@ -73,7 +73,7 @@ There are two ways to run a server:
 | `Source/ProjectWorldside/PWHUD` | Crosshair, health, ammo and death message |
 | `Source/ProjectWorldside/PWPlayerController` | Keyboard and mouse controls |
 | `Source/ProjectWorldside/PWBotSubsystem` | The bot, turned on with `-PWBot` |
-| `Source/ProjectWorldside/PWTestArena` | The arena, used when a map has no player starts |
+| `Source/ProjectWorldside/PWTestArena` | The arena, used until the project has a map of its own |
 | `Content/` | Maps and art. Git LFS stores these files |
 | `Scripts/` | Build, join test, shoot test and server packaging |
 

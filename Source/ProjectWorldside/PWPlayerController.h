@@ -40,8 +40,8 @@ private:
 	void StopSprint() { bSprintHeld = false; }
 	void StartCrouch();
 	void StopCrouch();
-	void StartFire();
-	void StopFire();
+	void PressTrigger();
+	void ReleaseTrigger();
 	void Reload();
 	APWCharacter* GetSoldier() const;
 

@@ -2,18 +2,25 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameStateBase.h"
+#include "PWShotMath.h"
 #include "PWGameState.generated.h"
 
-/** Sends the server clock as soon as it is read. Shots are checked against this clock, so it must not arrive stale. */
+/**
+ * Keeps every client's idea of the server clock close to the truth, because shots are checked against it.
+ * The server sends its clock as soon as it reads it, and clients smooth it with FPWServerClock.
+ */
 UCLASS()
 class APWGameState : public AGameStateBase
 {
 	GENERATED_BODY()
 
+public:
+	virtual double GetServerWorldTimeSeconds() const override;
+
 protected:
-	virtual void UpdateServerTimeSeconds() override
-	{
-		Super::UpdateServerTimeSeconds();
-		ForceNetUpdate();
-	}
+	virtual void UpdateServerTimeSeconds() override;
+	virtual void OnRep_ReplicatedWorldTimeSecondsDouble() override;
+
+private:
+	FPWServerClock Clock;
 };
