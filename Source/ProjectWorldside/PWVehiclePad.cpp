@@ -146,7 +146,7 @@ void APWVehiclePad::Check()
 	{
 		return;
 	}
-	if (Base && (!Base->GetEnergy()->IsPowered() || Base->GetState().Attacker != EPWFaction::None))
+	if (Base && !Base->GetEnergy()->IsPowered())
 	{
 		return;
 	}
