@@ -189,7 +189,7 @@ void APWCapturePoint::AddLamps()
 		Lamp->SetIntensity(2.5f);
 		Lamp->SetAttenuationRadius(1100.0f);
 		Lamp->SetLightColor(FLinearColor(1.0f, 0.9f, 0.75f));
-		Lamp->MaxDrawDistance = 4000.0f;
+		Lamp->MaxDrawDistance = 9000.0f;
 		Lamp->MaxDistanceFadeRange = 1000.0f;
 		Lamp->RegisterComponent();
 	}
