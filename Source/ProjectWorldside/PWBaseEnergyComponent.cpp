@@ -65,7 +65,7 @@ void UPWBaseEnergyComponent::TakeHeavyShot(float VehicleDamage, EPWFaction Shoot
 	const EPWFaction Holder = Base ? Base->GetState().Holder : EPWFaction::None;
 	if (VehicleDamage >= FPWEnergyState::HeavyDamage && Holder != EPWFaction::None && Holder != ShooterFaction)
 	{
-		UE_LOG(LogWorldside, Verbose, TEXT("BASE HIT: %s has %.0f energy"), *Base->GetDisplayName(), State.Energy);
+		UE_LOG(LogWorldside, Log, TEXT("BASE HIT: %s has %.0f energy"), *Base->GetDisplayName(), State.Energy);
 		Spend(VehicleDamage * FPWEnergyState::CostPerDamage);
 	}
 }
