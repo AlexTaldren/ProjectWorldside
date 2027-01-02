@@ -69,3 +69,12 @@ void UPWHealthComponent::OnRep_Health(float OldHealth)
 		OnDied.Broadcast();
 	}
 }
+
+void UPWHealthComponent::HearOfDeath()
+{
+	if (!IsDead())
+	{
+		Health = 0.0f;
+		OnDied.Broadcast();
+	}
+}

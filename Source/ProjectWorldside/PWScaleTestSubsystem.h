@@ -3,8 +3,8 @@
 #include "CoreMinimal.h"
 #include "Engine/EngineBaseTypes.h"
 #include "Engine/NetConnection.h"
-#include "GameFramework/PlayerController.h"
 #include "PWCost.h"
+#include "PWPlayerController.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "PWScaleTestSubsystem.generated.h"
 
@@ -12,7 +12,7 @@ class APWBotController;
 
 /** Stands in for a connected player in a scale test. It looks through the eyes of one bot, and has no soldier of its own. */
 UCLASS(NotPlaceable)
-class APWScaleViewer : public APlayerController
+class APWScaleViewer : public APWPlayerController
 {
 	GENERATED_BODY()
 
@@ -62,7 +62,8 @@ private:
  *
  *   -PWScaleStages=64,128     soldiers in each stage, both sides together
  *   -PWScaleViewers=0         pretend connections: -1 is one for each soldier, which is the default
- *   -PWScaleSoldierRate=15   send news of each soldier at most this often a second, to see what that saves. Unreal's own limit is 100
+ *   -PWNews=0                 tell players about soldiers with Unreal's own replication instead of UPWNewsSubsystem
+ *   -PWScaleSoldierRate=15   with -PWNews=0: send each soldier at most this often a second. Unreal's own limit is 100
  *   -PWScaleRange=100         send soldiers only to players within this many metres, instead of 150. It changes neither how
  *                             far bots see and shoot, nor how far vehicles are sent
  *   -PWScaleGroups=2          send each soldier only to players of the same group, as if the groups fought at bases too far

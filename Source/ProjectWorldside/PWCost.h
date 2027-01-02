@@ -16,6 +16,8 @@ enum class EPWCost : uint8
 	Shots,
 	/** Doors and shields working out who is near them. */
 	Gates,
+	/** Telling players about other soldiers. Packing the messages is part of it, and sending the packets is not. */
+	News,
 	Count
 };
 

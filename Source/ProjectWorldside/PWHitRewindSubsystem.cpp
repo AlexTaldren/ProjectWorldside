@@ -58,7 +58,7 @@ FPWShotResult UPWHitRewindSubsystem::TraceShot(const AActor& Shooter, const FVec
 	{
 		APWCharacter* Target = *It;
 		FPWHitHistory::FSample Then;
-		if (Target == &Shooter || !Target->IsAlive() || Target->IsRiding() || !Target->HitHistory.At(ShotTime, Then))
+		if (Target == &Shooter || !Target->IsAlive() || Target->IsRiding() || Target->IsUnseen() || !Target->HitHistory.At(ShotTime, Then))
 		{
 			continue;
 		}

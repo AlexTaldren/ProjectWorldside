@@ -161,6 +161,15 @@ is how many milliseconds the server needs for each update. It has 33 for 30 upda
 
 `Scripts\ScaleTest.bat -Draw` measures how fast the game draws instead. More options are at the top of `ScaleTest.ps1`.
 
+## How players hear about other soldiers
+
+Unreal works out what to send again for every pair of soldier and player, which took far too long above about 90 players. So
+`PWNewsSubsystem` does it for soldiers: the server writes down everyone once in each frame, and sends each player up to two small
+messages with the soldiers that matter most to them. Soldiers within 30 metres or near the crosshair come in every frame, and those
+further away less often, out to 150 metres. Soldiers that a player gets no news of for 1.5 seconds are hidden on that player's PC.
+
+Start a server with `-PWNews=0` to use Unreal's own way instead. In a scale test that is `-ServerOptions '-PWNews=0'`.
+
 ## How shooting works
 
 Your PC shows your shot at once and tells the server where you aimed and when. The server checks your ammo, fire rate and

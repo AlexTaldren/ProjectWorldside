@@ -109,6 +109,7 @@ void UPWRiderComponent::ApplyRide()
 		}
 	}
 	bApplied = Vehicle != nullptr;
+	Soldier->ResetNews();
 	AppliedVehicle = Vehicle;
 	AppliedSeat = Ride.Seat;
 	Controls = FPWDriveInput();

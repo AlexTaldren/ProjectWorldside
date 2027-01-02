@@ -273,7 +273,7 @@ AActor* FPWBotBrain::FindTarget(const APWCharacter& Soldier, double Distance)
 	for (TActorIterator<APWCharacter> It(Soldier.GetWorld()); It; ++It)
 	{
 		const double Squared = FVector::DistSquared(It->GetActorLocation(), Soldier.GetActorLocation());
-		if (Squared < NearestSquared && It->IsAlive() && !It->IsRiding() && GameState && GameState->AreEnemies(Soldier, **It)
+		if (Squared < NearestSquared && It->IsAlive() && !It->IsRiding() && !It->IsUnseen() && GameState && GameState->AreEnemies(Soldier, **It)
 			&& !IsBlocked(Soldier, Eye, It->GetActorLocation(), *It))
 		{
 			NearestSquared = Squared;

@@ -3,11 +3,14 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "Engine/NetDriver.h"
 #include "GameFramework/PlayerState.h"
+#include "Net/UnrealNetwork.h"
 #include "PWBlocks.h"
 #include "PWGameMode.h"
 #include "PWHealthComponent.h"
 #include "PWMovementComponent.h"
+#include "PWNewsSubsystem.h"
 #include "PWRiderComponent.h"
 #include "PWUseComponent.h"
 #include "PWVehicle.h"
@@ -70,6 +73,21 @@ void APWCharacter::BeginPlay()
 	}
 	PWBlocks::Paint(BodyGun, GunColor);
 	PWBlocks::Paint(ViewGun, GunColor);
+	LastNewsTime = GetWorld()->GetTimeSeconds();
+	if (UPWNewsSubsystem* News = GetWorld()->GetSubsystem<UPWNewsSubsystem>())
+	{
+		News->AddSoldier(*this);
+	}
+}
+
+void APWCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (NewsId != 0 && GetLocalRole() == ROLE_SimulatedProxy && !IsRiding()
+		&& GetWorld()->GetTimeSeconds() - LastNewsTime > UPWNewsSubsystem::SilentSeconds)
+	{
+		SetUnseen(true);
+	}
 }
 
 void APWCharacter::PostInitializeComponents()
@@ -85,6 +103,10 @@ void APWCharacter::EndPlay(const EEndPlayReason::Type Reason)
 	if (HasAuthority() && IsRiding())
 	{
 		Rider->GetVehicle()->Leave(*this);
+	}
+	if (UPWNewsSubsystem* News = GetWorld()->GetSubsystem<UPWNewsSubsystem>())
+	{
+		News->RemoveSoldier(*this);
 	}
 	Super::EndPlay(Reason);
 }
@@ -123,7 +145,16 @@ FVector APWCharacter::GetMuzzleLocation() const
 
 bool APWCharacter::TakeShot(float Damage, AController* Shooter)
 {
-	if (IsRiding() || !Health->ApplyDamage(Damage))
+	if (IsRiding())
+	{
+		return false;
+	}
+	const bool bKilled = Health->ApplyDamage(Damage);
+	if (UNetDriver* Driver = NewsId != 0 ? GetNetDriver() : nullptr)
+	{
+		Driver->ForceNetUpdate(this); // The soldier's own player should see it at once. Everyone else gets the news.
+	}
+	if (!bKilled)
 	{
 		return false;
 	}
@@ -160,6 +191,93 @@ void APWCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdj
 {
 	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
 	UpdatePose();
+}
+
+void APWCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(APWCharacter, NewsId, COND_InitialOnly);
+}
+
+void APWCharacter::StartNews(uint16 Id)
+{
+	NewsId = Id;
+	// Only this soldier's own player still gets Unreal's updates, and these hold just their health and the like.
+	SetNetUpdateFrequency(10.0f);
+	SetNetDormancy(DORM_DormantPartial);
+}
+
+void APWCharacter::PreReplication(IRepChangedPropertyTracker& ChangedPropertyTracker)
+{
+	// Super notes down the place, speed and aim, for other players only. The news has those, and a soldier can become dormant
+	// only once nothing changes any more, so they stay as they were.
+	if (NewsId == 0)
+	{
+		Super::PreReplication(ChangedPropertyTracker);
+	}
+}
+
+bool APWCharacter::GetNetDormancy(const FVector& ViewPos, const FVector& ViewDir, AActor* Viewer, AActor* ViewTarget, UActorChannel* InChannel, float Time, bool bLowBandwidth)
+{
+	return NewsId != 0 && ViewTarget != this && Viewer != GetController();
+}
+
+void APWCharacter::HearNews(const FPWSoldierNews& News)
+{
+	if (GetLocalRole() != ROLE_SimulatedProxy || IsRiding())
+	{
+		return;
+	}
+	LastNewsTime = GetWorld()->GetTimeSeconds();
+	SetUnseen(false);
+	if (!News.bAlive)
+	{
+		Health->HearOfDeath();
+	}
+	// Crouching moves the middle of the body, so it comes before the place.
+	if (IsCrouched() != News.bCrouched)
+	{
+		SetIsCrouched(News.bCrouched);
+		OnRep_IsCrouched();
+	}
+	UPWMovementComponent* Movement = GetSoldierMovement();
+	SetActorLocationAndRotation(News.Location, FRotator(0.0, News.Yaw, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
+	const EMovementMode Mode = News.bFalling ? MOVE_Falling : MOVE_Walking;
+	if (Movement->MovementMode != Mode)
+	{
+		Movement->SetMovementMode(Mode);
+	}
+	Movement->bNetworkMovementModeChanged = false;
+	Movement->Velocity = News.Velocity;
+	// Between two messages Unreal keeps the soldier moving, but only if this looks as if it had sent the news itself.
+	FRepMovement& Sent = GetReplicatedMovement_Mutable();
+	Sent.Location = News.Location;
+	Sent.Rotation = GetActorRotation();
+	Sent.LinearVelocity = News.Velocity;
+	Movement->bJustTeleported = true; // Looks for the floor again.
+	Movement->bNetworkUpdateReceived = true;
+}
+
+void APWCharacter::ResetNews()
+{
+	LastNewsTime = GetWorld()->GetTimeSeconds();
+	bUnseen = false;
+}
+
+void APWCharacter::SetUnseen(bool bNewUnseen)
+{
+	if (bUnseen == bNewUnseen)
+	{
+		return;
+	}
+	bUnseen = bNewUnseen;
+	SetActorHiddenInGame(bUnseen);
+	SetActorEnableCollision(!bUnseen);
+	GetSoldierMovement()->SetComponentTickEnabled(!bUnseen);
+	if (bUnseen)
+	{
+		GetSoldierMovement()->StopMovementImmediately();
+	}
 }
 
 bool APWCharacter::IsNetRelevantFor(const AActor* RealViewer, const AActor* ViewTarget, const FVector& SrcLocation) const

@@ -12,12 +12,14 @@ class APWPlayerState : public APlayerState
 	GENERATED_BODY()
 
 public:
+	APWPlayerState();
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	EPWFaction GetFaction() const { return Faction; }
 
 	/** Server only. Takes effect at the next spawn. */
-	void SetFaction(EPWFaction NewFaction) { Faction = NewFaction; }
+	void SetFaction(EPWFaction NewFaction);
 
 	/** Server only. New soldiers appear at the base closest to this. */
 	FVector LastDeathLocation = FVector::ZeroVector;

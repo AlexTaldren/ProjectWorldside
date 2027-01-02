@@ -17,6 +17,20 @@
 #include "PWWeaponComponent.h"
 #include "ProjectWorldside.h"
 
+APWPlayerController::APWPlayerController()
+{
+	// Hardly anything here changes between lives, and messages don't wait for this. Unreal looks at it for every pair of players.
+	SetNetUpdateFrequency(10.0f);
+}
+
+void APWPlayerController::ClientNews_Implementation(const FPWNews& News)
+{
+	if (UPWNewsSubsystem* Subsystem = GetWorld()->GetSubsystem<UPWNewsSubsystem>())
+	{
+		Subsystem->Read(News);
+	}
+}
+
 void APWPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();

@@ -14,6 +14,7 @@ class UPWUseComponent;
 class UPWWeaponComponent;
 class USceneComponent;
 class UStaticMeshComponent;
+struct FPWSoldierNews;
 
 /**
  * A soldier on foot: first-person camera, health, a weapon, and a placeholder body that only other players see.
@@ -29,10 +30,14 @@ public:
 
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void PreReplication(IRepChangedPropertyTracker& ChangedPropertyTracker) override;
+	virtual bool GetNetDormancy(const FVector& ViewPos, const FVector& ViewDir, AActor* Viewer, AActor* ViewTarget, UActorChannel* InChannel, float Time, bool bLowBandwidth) override;
 	virtual bool IsNetRelevantFor(const AActor* RealViewer, const AActor* ViewTarget, const FVector& SrcLocation) const override;
 
 	/** For scale tests only, see UPWScaleTestSubsystem. Above 1, soldiers are in this many groups that are never told of each other. */
@@ -56,6 +61,21 @@ public:
 	/** Server only. Returns true if the damage killed this soldier. Shooter is null when nobody fired, as in an enemy home. */
 	bool TakeShot(float Damage, AController* Shooter);
 
+	/** This soldier's number in the messages of UPWNewsSubsystem, or 0 if Unreal's own replication does everything. */
+	uint16 GetNewsId() const { return NewsId; }
+
+	/** Server only: from now on UPWNewsSubsystem tells other players about this soldier. */
+	void StartNews(uint16 Id);
+
+	/** On another player's PC: where the server says this soldier is. */
+	void HearNews(const FPWSoldierNews& News);
+
+	/** Forgets how old the last news is. For when a vehicle takes over, or lets go again. */
+	void ResetNews();
+
+	/** On another player's PC: hidden because the server has stopped sending news, usually because this soldier is too far away. */
+	bool IsUnseen() const { return bUnseen; }
+
 	/** Filled in by UPWHitRewindSubsystem on the server. */
 	FPWHitHistory HitHistory;
 
@@ -73,6 +93,13 @@ protected:
 
 private:
 	void HandleDeath();
+	void SetUnseen(bool bNewUnseen);
+
+	UPROPERTY(Replicated)
+	uint16 NewsId = 0;
+
+	double LastNewsTime = 0.0;
+	bool bUnseen = false;
 
 	/** Fits the camera and the placeholder body to standing, crouching or lying dead. */
 	void UpdatePose();

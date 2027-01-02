@@ -4,6 +4,7 @@
 #include "PWCharacter.h"
 #include "PWGameMode.h"
 #include "PWHitRewindSubsystem.h"
+#include "PWNewsSubsystem.h"
 #include "ProjectWorldside.h"
 
 UPWSpineLauncherComponent::UPWSpineLauncherComponent()
@@ -57,7 +58,15 @@ void UPWSpineLauncherComponent::LaunchShot(const FVector& Origin, const FVector&
 	// The spine left when the shooter saw it leave, so it first catches up with the present. On the way it is checked
 	// against where everyone was at each moment, which is what the shooter's screen showed.
 	AddSpine(Origin, Direction, FMath::Clamp(ShotTime, Now() - UPWHitRewindSubsystem::MaxRewindSeconds, Now()), true);
-	MulticastLaunch(Origin, Direction);
+	if (!GetWorld()->GetSubsystem<UPWNewsSubsystem>()->AddShot(*GetSoldier(), Origin, Direction, Speed * FlightSeconds))
+	{
+		MulticastLaunch(Origin, Direction);
+	}
+}
+
+void UPWSpineLauncherComponent::ShowOthersShot(const FVector& Place, const FVector& Direction)
+{
+	AddSpine(Place, Direction, Now(), false);
 }
 
 void UPWSpineLauncherComponent::MulticastLaunch_Implementation(FVector_NetQuantize10 Origin, FVector_NetQuantizeNormal Direction)

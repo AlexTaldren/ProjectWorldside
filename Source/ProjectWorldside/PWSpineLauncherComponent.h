@@ -22,6 +22,7 @@ public:
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual FVector GetAimPoint(const AActor& Target) const override;
+	virtual void ShowOthersShot(const FVector& Place, const FVector& Direction) override;
 
 protected:
 	virtual void ShowOwnShot(const FVector& Origin, const FVector& Direction) override;
@@ -48,7 +49,7 @@ private:
 		bool bReal = false;
 	};
 
-	/** Shows the spine to everyone else nearby. Losing one of these does no harm. */
+	/** Shows the spine to everyone else nearby, when UPWNewsSubsystem doesn't. Losing one of these does no harm. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastLaunch(FVector_NetQuantize10 Origin, FVector_NetQuantizeNormal Direction);
 

@@ -34,6 +34,9 @@ public:
 	bool IsReloading() const;
 	bool Regrows() const { return LocalState.Regrows(); }
 
+	/** On a player's PC: someone else fired this weapon. What Place is depends on the weapon, and comes from LaunchShot. */
+	virtual void ShowOthersShot(const FVector& Place, const FVector& Direction) {}
+
 	/** Where to aim to hit this target, allowing for the time the shot takes to fly and how far it drops. For bots. */
 	virtual FVector GetAimPoint(const AActor& Target) const;
 

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "PWNewsSubsystem.h"
 #include "PWPlayerController.generated.h"
 
 class APWCharacter;
@@ -17,6 +18,12 @@ class APWPlayerController : public APlayerController
 	GENERATED_BODY()
 
 public:
+	APWPlayerController();
+
+	/** Where other soldiers are. Losing one of these does little harm, because the next is never far behind. */
+	UFUNCTION(Client, Unreliable)
+	void ClientNews(const FPWNews& News);
+
 	/** Tells this player that their soldier died. */
 	UFUNCTION(Client, Reliable)
 	void ClientKilled(const FString& KillerName, bool bByOwnSide);

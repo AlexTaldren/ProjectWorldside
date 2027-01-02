@@ -6,6 +6,7 @@
 #include "PWCharacter.h"
 #include "PWGameMode.h"
 #include "PWHitRewindSubsystem.h"
+#include "PWNewsSubsystem.h"
 #include "ProjectWorldside.h"
 
 UPWRifleComponent::UPWRifleComponent()
@@ -38,7 +39,10 @@ void UPWRifleComponent::LaunchShot(const FVector& Origin, const FVector& Directi
 	const APWCharacter* Soldier = GetSoldier();
 	const double CheckTime = FMath::Clamp(ShotTime, Now() - UPWHitRewindSubsystem::MaxRewindSeconds, Now());
 	const FPWShotResult Shot = GetWorld()->GetSubsystem<UPWHitRewindSubsystem>()->TraceShot(*Soldier, Origin, Direction, Range, CheckTime);
-	MulticastShot(Shot.End);
+	if (!GetWorld()->GetSubsystem<UPWNewsSubsystem>()->AddShot(*Soldier, Shot.End, Direction, FVector::Dist(Origin, Shot.End)))
+	{
+		MulticastShot(Shot.End);
+	}
 
 	// For tests: bots aim at the middle of their target, so "off centre" shows how well the rewind matches what they saw.
 	UE_LOG(LogWorldside, Verbose, TEXT("SHOT: %s %s, off centre %.0f cm, lag %.0f ms, server frame %.0f ms"),

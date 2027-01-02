@@ -320,7 +320,7 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 	constexpr double NameDistance = 4000.0;
 	for (TActorIterator<APWCharacter> It(GetWorld()); It; ++It)
 	{
-		if (*It == &Soldier || !It->IsAlive() || It->IsRiding() || GameState->AreEnemies(Soldier, **It))
+		if (*It == &Soldier || !It->IsAlive() || It->IsRiding() || It->IsUnseen() || GameState->AreEnemies(Soldier, **It))
 		{
 			continue;
 		}

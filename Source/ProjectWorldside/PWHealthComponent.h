@@ -31,6 +31,9 @@ public:
 	/** Server only. Returns true if this damage was the killing blow. */
 	bool ApplyDamage(float Damage);
 
+	/** On a player's PC: the server says that this soldier is dead. Health itself is sent only to the soldier's owner. */
+	void HearOfDeath();
+
 	float GetHealth() const { return Health; }
 	float GetMaxHealth() const { return MaxHealth; }
 	bool IsDead() const { return Health <= 0.0f; }
