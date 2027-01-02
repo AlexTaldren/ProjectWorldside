@@ -222,7 +222,7 @@ AActor* APWGameMode::ChooseBattleStart(AController* Player)
 			{
 				continue;
 			}
-			if (Point->GetState().Holder != Faction || (Point->GetState().Attacker != EPWFaction::None && !Point->SpawnsDuringCapture()) || Faction == EPWFaction::None)
+			if (Point->GetState().Holder != Faction || (Point->GetState().Attacker != EPWFaction::None && !Point->IsMainBase()) || Faction == EPWFaction::None)
 			{
 				continue;
 			}

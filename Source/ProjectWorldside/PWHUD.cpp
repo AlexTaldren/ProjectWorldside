@@ -249,10 +249,10 @@ void APWHUD::DrawBases(float Scale)
 		}
 		if (State.Attacker != EPWFaction::None)
 		{
-			const float Done = 1.0f - State.SecondsLeft / FPWCaptureState::TimerSeconds(State.Attacker);
+			const float Done = 1.0f - State.SecondsLeft / FMath::Max(1.0f, State.SecondsInAll);
 			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), X, Y + Height, Width, 8.0f * Scale);
 			DrawRect(PWFaction::Color(State.Attacker), X, Y + Height, Width * FMath::Clamp(Done, 0.0f, 1.0f), 8.0f * Scale);
-			const FString Text = State.bContested ? FString(TEXT("contested")) : FString::Printf(TEXT("%d"), FMath::CeilToInt32(State.SecondsLeft));
+			const FString Text = State.bContested ? FString(TEXT("contested")) : FString::Printf(TEXT("%d:%02d"), FMath::CeilToInt32(State.SecondsLeft) / 60, FMath::CeilToInt32(State.SecondsLeft) % 60);
 			DrawTextAt(Text, FLinearColor::White, X + Width / 2.0f, Y + Height + 12.0f * Scale, 1.2f * Scale);
 		}
 		X += Width + Gap;

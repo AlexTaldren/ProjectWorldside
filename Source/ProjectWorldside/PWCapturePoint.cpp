@@ -7,6 +7,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Net/UnrealNetwork.h"
 #include "PWBaseEnergyComponent.h"
 #include "PWBlocks.h"
@@ -255,7 +257,7 @@ bool APWCapturePoint::IsEnemyOfAttackerNear() const
 	return false;
 }
 
-bool APWCapturePoint::IsSecured() const
+bool APWCapturePoint::AreShieldsUp() const
 {
 	return State.Holder != EPWFaction::None && Energy->IsPowered();
 }
@@ -263,7 +265,7 @@ bool APWCapturePoint::IsSecured() const
 int32 APWCapturePoint::FindDoor(const FVector& Location, EPWFaction Faction) const
 {
 	constexpr double Reach = 200.0;
-	if (Faction == EPWFaction::None || !IsSecured())
+	if (Faction == EPWFaction::None || !AreDoorsLocked())
 	{
 		return INDEX_NONE;
 	}
@@ -284,7 +286,7 @@ int32 APWCapturePoint::FindDoor(const FVector& Location, EPWFaction Faction) con
 
 void APWCapturePoint::UseDoor(int32 Door, EPWFaction Faction, const FString& PlayerName)
 {
-	if (!Layout->Doors.IsValidIndex(Door) || !IsSecured() || Faction == EPWFaction::None)
+	if (!Layout->Doors.IsValidIndex(Door) || !AreDoorsLocked() || Faction == EPWFaction::None)
 	{
 		return;
 	}
@@ -328,9 +330,8 @@ void APWCapturePoint::UpdateGates(float Seconds)
 	constexpr double OpensAt = 350.0;
 	constexpr double StaysOpenAt = 120.0;
 	constexpr double Around = 1500.0;
-	const bool bSecured = IsSecured();
 	const FTransform Place = GetActorTransform();
-	uint8 Wanted = bSecured ? HackedDoors : 0xFF;
+	uint8 Wanted = AreDoorsLocked() ? HackedDoors : 0xFF;
 	for (TActorIterator<APWCharacter> It(GetWorld()); It; ++It)
 	{
 		const FVector Local = Place.InverseTransformPosition(It->GetActorLocation());
@@ -415,7 +416,8 @@ void APWCapturePoint::Tick(float DeltaSeconds)
 	if (HasAuthority() && State.Attacker != EPWFaction::None)
 	{
 		const EPWFaction Attacker = State.Attacker;
-		const bool bTaken = State.Advance(DeltaSeconds, IsEnemyOfAttackerNear(), IsReachableBy(Attacker));
+		const bool bTaken = bMainBase ? State.Advance(DeltaSeconds, false, true)
+			: State.Advance(DeltaSeconds, IsEnemyOfAttackerNear(), IsReachableBy(Attacker));
 		if (bTaken)
 		{
 			UE_LOG(LogWorldside, Display, TEXT("POINT TAKEN: %s now belongs to %s"), *DisplayName, PWFaction::Name(State.Holder));
@@ -446,7 +448,12 @@ void APWCapturePoint::Tick(float DeltaSeconds)
 
 void APWCapturePoint::Use(EPWFaction Faction, const FString& PlayerName)
 {
-	if (!State.Use(Faction, IsReachableBy(Faction)))
+	float Timer = bMainBase ? FPWCaptureState::MainBaseSeconds : FPWCaptureState::OutpostSeconds(Faction);
+	if (bMainBase)
+	{
+		FParse::Value(FCommandLine::Get(), TEXT("PWHackSeconds="), Timer); // Tests can't wait for that long.
+	}
+	if (!State.Use(Faction, IsReachableBy(Faction), Timer))
 	{
 		return;
 	}
@@ -473,12 +480,12 @@ void APWCapturePoint::UpdateLook()
 	Nests->SetVisibility(State.Holder == EPWFaction::Brood);
 	NestGlow->SetVisibility(State.Holder == EPWFaction::Brood);
 
-	const bool bSecured = IsSecured();
+	const bool bShields = AreShieldsUp();
 	PWBlocks::Paint(ShieldBars, PWFaction::Color(State.Holder) * 3.0f);
-	ShieldBars->SetVisibility(bSecured);
+	ShieldBars->SetVisibility(bShields);
 	for (UStaticMeshComponent* Wall : ShieldWalls)
 	{
-		Wall->SetCollisionEnabled(bSecured ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+		Wall->SetCollisionEnabled(bShields ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	}
 	for (int32 Door = 0; Door < DoorPanels.Num(); ++Door)
 	{

@@ -6,7 +6,7 @@ APWMainBase::APWMainBase()
 {
 	const FPWLayout& Shape = FPWLayout::GetMainBase();
 	BuildFrom(Shape);
-	bSpawnsDuringCapture = true;
+	bMainBase = true;
 	GetEnergy()->SetUnloadZone(Shape.TruckSpot, Shape.TruckSpotHalfSize);
 }
 

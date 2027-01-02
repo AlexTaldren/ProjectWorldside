@@ -48,8 +48,10 @@ be attacked from a tower next to it, and a tower from a main base or the tower a
 
 1. You can only attack a base that is next to one your side holds. Your own gate is always open to you.
 2. Hold E at the console in the control room. Humans hack for 4 seconds, and the Brood roots for 6.
-3. That starts a timer: 30 seconds for a hack, 24 for roots. It stands still while an enemy of the attackers is in or next to the control room.
-4. A defender can stop it by holding E at the console. Losing every link to the base also ends the attack.
+3. That starts a timer. At a main base it is 15 minutes, and the defenders have to retake the control room and hold E at the console
+   before it runs out. Nothing else stops it.
+4. At a tower it is 30 seconds for a hack and 24 for roots. It stands still while an enemy of the attackers is in the control room, and
+   ends if a defender holds E at the console or the attackers lose every link to the tower.
 5. When the timer runs out, the base changes hands and its spawn tubes or nest start working for the new side.
 
 You respawn at the closest safe base your side holds, or at home. A side that takes all seven wins, and 15 seconds later the war
@@ -69,8 +71,8 @@ room is at the top, and the holder's soldiers appear one floor below it. While s
   stays open for 90 seconds, or until a defender holds E there to lock it.
 - Behind the doors, two corridors with a row of rooms between them lead to the courtyard, which has a vehicle pad and a place for supply trucks.
 - The main building has one big door, which has to be hacked too. Two stairs lead up to the control room, and two down to the spawn rooms in
-  the basement. Those keep working while the base is being taken, so cut off the base's energy or guard the stairs.
-- Without power, the shields drop, every door opens, and nobody spawns there.
+  the basement. Those keep working until the attackers' hack is complete.
+- Without power, the shields drop. The doors stay locked.
 
 Their shapes are in `PWLayout.cpp`. Bots find their way with `PWRoutes`, which works out every path from the same shapes.
 
@@ -101,7 +103,7 @@ Every main base holds up to 1000 energy. Towers need none. The blue strip under 
 
 - A soldier who appears at a base costs it 5, and a vehicle 50. Enemy cannons, bile, rockets and acid that hit it cost some too: a tank
   shell costs about 10. Rifles and machine guns cost nothing.
-- At zero the power fails: the shields drop, the doors open, nobody can spawn there and its pad stops. It works again once the base has 100.
+- At zero the power fails: the shields drop, nobody can spawn there and its pad stops. It works again once the base has 100.
 - A base that changes hands keeps what it had, and has at least 250.
 - Bring more with a Supply Truck (Compact) or a Bearer (Brood). Drive into one of your bases, stop, and press the left mouse button.
   A full load is 500 and takes 20 seconds, and you can get out meanwhile. Drive home to fill up again.

@@ -17,7 +17,7 @@ struct FPWLayout;
  * The kinds are in PWBases.h, and their shapes come from PWLayout. The actor stands at ground level in the middle of the place.
  * The rules are in FPWCaptureState. The server runs them, and everyone is told the state.
  *
- * Doors and shields only work against enemies, while the place has a holder and power. Doors open by themselves for the holder's
+ * Doors and shields work against enemies while the place has a holder. Shields also need power. Doors open by themselves for the holder's
  * soldiers, and enemies have to hack them. Shields let the holder's soldiers and vehicles through, but stop every shot.
  */
 UCLASS(Abstract)
@@ -69,16 +69,17 @@ public:
 	/** Server only. Back to how the war began. */
 	void ResetToStart();
 
-	/** Whether the holder's soldiers still appear here while someone is taking it. */
-	bool SpawnsDuringCapture() const { return bSpawnsDuringCapture; }
+	/** Main bases have a long timer that only the defenders' console stops, and the holder spawns there until it has run out. */
+	bool IsMainBase() const { return bMainBase; }
 
 	// Doors and shields.
 
-	/** Whether doors and shields are working. */
-	bool IsSecured() const;
+	/** Shields need power. Doors only need someone who holds the place. */
+	bool AreShieldsUp() const;
+	bool AreDoorsLocked() const { return State.Holder != EPWFaction::None; }
 
-	bool PassesShields(EPWFaction Faction) const { return !IsSecured() || Faction == State.Holder; }
-	bool IsDoorLockedTo(int32 Door, EPWFaction Faction) const { return IsSecured() && Faction != State.Holder && !IsDoorHacked(Door); }
+	bool PassesShields(EPWFaction Faction) const { return !AreShieldsUp() || Faction == State.Holder; }
+	bool IsDoorLockedTo(int32 Door, EPWFaction Faction) const { return AreDoorsLocked() && Faction != State.Holder && !IsDoorHacked(Door); }
 	bool IsDoorHacked(int32 Door) const { return (HackedDoors & (1 << Door)) != 0; }
 
 	/** The door next to this place that the use key would do something at, or -1. Enemies hack it, and the holder locks it again. */
@@ -100,7 +101,7 @@ protected:
 	/** Call it from the constructor of each kind of place. */
 	void BuildFrom(const FPWLayout& InLayout);
 
-	bool bSpawnsDuringCapture = false;
+	bool bMainBase = false;
 
 private:
 	bool IsNearConsole(const FVector& Location, double Range) const;
