@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 /**
- * The shapes of main bases and outpost towers, as plain numbers and kept free of actors. The server, every client and the
+ * The shapes of main bases, hives and outpost towers, as plain numbers and kept free of actors. The server, every client and the
  * bots' route map all work them out from the same code, so nothing about the buildings has to be sent over the network.
  *
  * Everything is in centimetres from the middle of the place, with the ground at height 0. A main base is the same seen from
@@ -57,6 +57,9 @@ struct FPWLayout
 	/** The walls are inside this distance from the middle, along both axes. */
 	double HalfSize = 0.0;
 
+	/** Grown by the Brood: round, and with other colours. */
+	bool bHive = false;
+
 	TArray<FPWBox> Blocks;
 
 	/** The panels of doors that are locked to enemies. Each one slides up into the wall. */
@@ -76,9 +79,15 @@ struct FPWLayout
 	/** The console in the control room, on the floor. */
 	FVector Console = FVector::ZeroVector;
 
-	/** A hole in the map's ground for the basement, if there is one. */
+	/**
+	 * A hole in the map's ground for the basement, if there is one. It is the same for every kind of main base, so that one can be
+	 * rebuilt as another. Each fills the part that it has no use for.
+	 */
 	bool bBasement = false;
 	FPWBox Basement;
+
+	/** How far north of the middle the two vehicle entrances are. */
+	double GateOffset = 0.0;
 
 	/** In the courtyard of a main base. */
 	FVector VehiclePad = FVector::ZeroVector;
@@ -95,7 +104,13 @@ struct FPWLayout
 	static int32 FindCrossed(const TArray<FPWBox>& Panels, const FVector& From, const FVector& To);
 
 	static const FPWLayout& GetMainBase();
+	static const FPWLayout& GetHive();
 	static const FPWLayout& GetTower();
+	static const FPWLayout& GetSpire();
 
 	static constexpr double FloorHeight = 400.0;
+	static constexpr double HiveGate = -2200.0;
+	static constexpr double HoleHalfWidth = 1300.0;
+	static constexpr double HoleSouth = -2000.0;
+	static constexpr double HoleNorth = 1300.0;
 };

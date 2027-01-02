@@ -122,8 +122,8 @@ FVector FPWBotBrain::FindFiringPlace(const APWCapturePoint& Base, const FVector&
 	// Outside the walls, in front of the closest vehicle entrance or beside the tower.
 	constexpr double FromTheWall = 2500.0;
 	const double Away = Base.GetLayout().HalfSize + FromTheWall;
-	const FVector Middle = Base.GetActorLocation();
-	return Middle + FVector(From.X < Middle.X ? -Away : Away, 0.0, 0.0);
+	const double Side = Base.GetActorTransform().InverseTransformPosition(From).X < 0.0 ? -1.0 : 1.0;
+	return Base.GetActorTransform().TransformPosition(FVector(Side * Away, Base.GetLayout().GateOffset, 0.0));
 }
 
 APWCapturePoint* FPWBotBrain::FindHungryBase(const APWCharacter& Soldier, float BelowShare)

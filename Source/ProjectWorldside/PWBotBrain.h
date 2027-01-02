@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "PWFaction.h"
 #include "PWRoutes.h"
 
 class AActor;
@@ -32,6 +33,9 @@ public:
 private:
 	void Think(APWCharacter& Soldier);
 	void ChooseGoal(const APWCharacter& Soldier);
+
+	/** Whether holding the use key at the console would do something useful. */
+	static bool HasWorkAt(const APWCapturePoint& Base, EPWFaction Faction);
 
 	/** The nearest enemy in sight, on foot or in a vehicle. */
 	static AActor* FindTarget(const APWCharacter& Soldier, double Distance);

@@ -179,7 +179,8 @@ bool APWCharacter::IsInOtherScaleTestGroup(const AActor* ViewTarget) const
 	return Mine && Theirs && Mine->GetPlayerId() % ScaleTestGroups != Theirs->GetPlayerId() % ScaleTestGroups;
 }
 
-void APWCharacter::UpdatePose(){
+void APWCharacter::UpdatePose()
+{
 	const double HalfHeight = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	if (IsAlive())
 	{

@@ -291,6 +291,12 @@ void APWHUD::DrawBases(float Scale)
 				DrawTextAt(TEXT("no power"), NoPowerColor, X + Width / 2.0f, Y + Height + 12.0f * Scale, 1.2f * Scale);
 			}
 		}
+		if (State.Attacker == EPWFaction::None && Energy.IsPowered() && Point->IsDamagedHive())
+		{
+			const int32 Left = FMath::CeilToInt32(Point->GetRebuildLeft());
+			DrawTextAt(Point->IsRebuilding() ? FString::Printf(TEXT("rebuilding %d:%02d"), Left / 60, Left % 60) : FString(TEXT("damaged")),
+				FLinearColor::White, X + Width / 2.0f, Y + Height + 12.0f * Scale, 1.2f * Scale);
+		}
 		if (State.Attacker != EPWFaction::None)
 		{
 			const float Done = 1.0f - State.SecondsLeft / FMath::Max(1.0f, State.SecondsInAll);
@@ -409,9 +415,16 @@ void APWHUD::DrawUse(const APWCharacter& Soldier, float Scale)
 		}
 		return;
 	}
+	if (Target.Door == INDEX_NONE && Point->CanRebuild(Soldier.GetFaction()))
+	{
+		const int32 Seconds = FMath::RoundToInt32(Point->GetRebuildSeconds());
+		const int32 Cost = FMath::RoundToInt32(Point->GetRebuildCost());
+		DrawCentredText(FString::Printf(TEXT("It takes %d:%02d%s, and the shields are down until then"), Seconds / 60, Seconds % 60,
+			Cost > 0 ? *FString::Printf(TEXT(" and %d energy"), Cost) : TEXT("")), FLinearColor::White, Canvas->ClipY * 0.62f - 40.0f * Scale, 1.2f * Scale);
+	}
 	const bool bBrood = Soldier.GetFaction() == EPWFaction::Brood;
 	const bool bOwn = Point->GetState().Holder == Soldier.GetFaction();
-	const TCHAR* What = bOwn ? (Target.Door == INDEX_NONE ? TEXT("stop the capture of") : TEXT("lock")) : bBrood ? TEXT("root into") : TEXT("hack");
+	const TCHAR* What = bOwn ? (Target.Door != INDEX_NONE ? TEXT("lock") : Point->CanRebuild(Soldier.GetFaction()) ? TEXT("raze and rebuild") : TEXT("stop the capture of")) : bBrood ? TEXT("root into") : TEXT("hack");
 	const float Y = Canvas->ClipY * 0.62f;
 	const FString Name = Target.Door == INDEX_NONE ? Point->GetDisplayName() : FString(TEXT("the door"));
 	DrawCentredText(FString::Printf(TEXT("Hold E to %s %s"), What, *Name), FLinearColor::White, Y, 1.4f * Scale);
@@ -443,6 +456,16 @@ void APWHUD::DrawWarnings(const APWCharacter& Soldier, float Scale)
 	if (Soldier.IsAlive() && Home != EPWFaction::None && Home != Soldier.GetFaction())
 	{
 		DrawCentredText(TEXT("TURN BACK: this is the enemy's home"), Red, Canvas->ClipY * 0.3f, 1.8f * Scale);
+	}
+	for (TActorIterator<APWCapturePoint> It(GetWorld()); It; ++It)
+	{
+		constexpr float Notice = 20.0f;
+		const FVector Local = It->GetActorTransform().InverseTransformPosition(Soldier.GetActorLocation());
+		if (It->IsRebuilding() && It->GetRebuildLeft() < Notice && FMath::Max(FMath::Abs(Local.X), FMath::Abs(Local.Y)) < It->GetLayout().HalfSize)
+		{
+			DrawCentredText(FString::Printf(TEXT("This hive comes down in %d. Everyone in it will be moved outside."), FMath::CeilToInt32(It->GetRebuildLeft())),
+				FLinearColor::White, Canvas->ClipY * 0.3f, 1.6f * Scale);
+		}
 	}
 	if (TeamKillTime >= 0.0 && GetWorld()->GetTimeSeconds() - TeamKillTime < 4.0)
 	{

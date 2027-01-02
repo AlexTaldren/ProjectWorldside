@@ -13,9 +13,11 @@
 #include "Misc/Parse.h"
 #include "Net/UnrealNetwork.h"
 #include "PWBaseEnergyComponent.h"
+#include "PWBattlefield.h"
 #include "PWBlocks.h"
 #include "PWCharacter.h"
 #include "PWCost.h"
+#include "PWCreep.h"
 #include "PWGameMode.h"
 #include "PWLayout.h"
 #include "PWRiderComponent.h"
@@ -64,6 +66,14 @@ void APWCapturePoint::BuildFrom(const FPWLayout& InLayout)
 	}
 	ShieldBars = PWBlocks::AddGroup(*this, RootComponent, TEXT("ShieldBars"), false);
 	ShieldBars->SetCastShadow(false);
+
+	for (int32 Stage = 0; Stage < PWCreep::Stages && !Layout->bHive; ++Stage)
+	{
+		UInstancedStaticMeshComponent* Patches = PWBlocks::AddGroup(*this, RootComponent, FName(TEXT("Creep"), Stage + 1), false);
+		Patches->SetVisibility(false);
+		Patches->SetCastShadow(false);
+		Creep.Add(Patches);
+	}
 
 	// The spawn machines don't block anything, so that nobody can get stuck where they appear.
 	SpawnTubes = PWBlocks::AddGroup(*this, RootComponent, TEXT("SpawnTubes"), false);
@@ -132,6 +142,7 @@ void APWCapturePoint::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(APWCapturePoint, State);
 	DOREPLIFETIME(APWCapturePoint, OpenDoors);
 	DOREPLIFETIME(APWCapturePoint, HackedDoors);
+	DOREPLIFETIME(APWCapturePoint, RebuildLeft);
 	DOREPLIFETIME(APWCapturePoint, DisplayName);
 	DOREPLIFETIME(APWCapturePoint, Index);
 	DOREPLIFETIME(APWCapturePoint, LinkMask);
@@ -144,6 +155,11 @@ void APWCapturePoint::SetUp(int32 InIndex, const FString& InName, EPWFaction InS
 	Index = InIndex;
 	DisplayName = InName;
 	StartHolder = InStartHolder;
+	int32 Given = INDEX_NONE;
+	if (FParse::Value(FCommandLine::Get(), TEXT("PWCompactHolds="), Given) && Given == Index)
+	{
+		StartHolder = EPWFaction::Compact; // For tests of a captured hive.
+	}
 	HomeOf = InHomeOf;
 	LinkMask = 0;
 	for (const int32 Link : Links)
@@ -162,6 +178,10 @@ void APWCapturePoint::PostInitializeComponents()
 void APWCapturePoint::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!HasAuthority())
+	{
+		APWBattlefield::SetHive(Index, Layout->bHive); // The bots' route map needs it.
+	}
 	PWBlocks::Paint(SpawnTubes, FLinearColor(0.55f, 0.6f, 0.62f));
 	PWBlocks::Paint(Nests, FLinearColor(0.02f, 0.015f, 0.025f));
 	PWBlocks::Paint(NestGlow, FLinearColor(1.0f, 0.45f, 0.05f));
@@ -187,9 +207,9 @@ void APWCapturePoint::AddLamps()
 		// Fades evenly instead of with the square of the distance. That way the ceiling right above isn't burnt out, and the corners aren't black.
 		Lamp->SetUseInverseSquaredFalloff(false);
 		Lamp->SetLightFalloffExponent(2.0f);
-		Lamp->SetIntensity(2.5f);
+		Lamp->SetIntensity(Layout->bHive ? 1.8f : 2.5f);
 		Lamp->SetAttenuationRadius(1100.0f);
-		Lamp->SetLightColor(FLinearColor(1.0f, 0.9f, 0.75f));
+		Lamp->SetLightColor(Layout->bHive ? FLinearColor(1.0f, 0.5f, 0.35f) : FLinearColor(1.0f, 0.9f, 0.75f));
 		Lamp->MaxDrawDistance = 9000.0f;
 		Lamp->MaxDistanceFadeRange = 1000.0f;
 		Lamp->RegisterComponent();
@@ -242,9 +262,69 @@ bool APWCapturePoint::IsNearConsole(const FVector& Location, double Range) const
 	return FMath::Abs(Location.Z - SoldierMiddle - Place.Z) < SameFloor && FVector::DistSquared2D(Location, Place) < Range * Range;
 }
 
+bool APWCapturePoint::IsDamagedHive() const
+{
+	return Layout->bHive && State.Holder != EPWFaction::None && State.Holder != EPWFaction::Brood;
+}
+
+float APWCapturePoint::GetRebuildSeconds() const
+{
+	float Seconds = bMainBase ? 300.0f : 90.0f;
+	FParse::Value(FCommandLine::Get(), TEXT("PWRebuildSeconds="), Seconds); // For tests.
+	return Seconds;
+}
+
+bool APWCapturePoint::DoBotsRebuild()
+{
+	static const bool bTest = FParse::Param(FCommandLine::Get(), TEXT("PWBotsRebuild"));
+	return bTest;
+}
+
+bool APWCapturePoint::IsRebuildHeldUp() const
+{
+	return State.Attacker != EPWFaction::None || !Energy->IsPowered();
+}
+
+void APWCapturePoint::TakeOver(const APWCapturePoint& Old)
+{
+	State.Reset(Old.State.Holder);
+	Energy->Spend(Old.Energy->GetMissing() - Energy->GetMissing());
+	UpdateLook();
+	ForceNetUpdate();
+}
+
+void APWCapturePoint::WorkOnRebuild(float DeltaSeconds)
+{
+	if (!IsRebuilding())
+	{
+		return;
+	}
+	SecondsToWork -= DeltaSeconds;
+	if (SecondsToWork > 0.0f)
+	{
+		return;
+	}
+	SecondsToWork += 1.0f;
+	if (IsRebuildHeldUp())
+	{
+		return;
+	}
+	if (bMainBase)
+	{
+		Energy->Spend(EnergyForRebuilding);
+	}
+	RebuildLeft -= 1.0f;
+	if (RebuildLeft <= 0.0f)
+	{
+		RebuildLeft = 0.0f;
+		UE_LOG(LogWorldside, Display, TEXT("BASE REBUILT: %s for %s, with %.0f energy missing"), *DisplayName, PWFaction::Name(State.Holder), Energy->GetMissing());
+		APWBattlefield::Rebuild(*this, false); // This actor is destroyed now.
+	}
+}
+
 bool APWCapturePoint::AreShieldsUp() const
 {
-	return State.Holder != EPWFaction::None && Energy->IsPowered();
+	return State.Holder != EPWFaction::None && Energy->IsPowered() && !IsDamagedHive();
 }
 
 int32 APWCapturePoint::FindDoor(const FVector& Location, EPWFaction Faction) const
@@ -328,7 +408,8 @@ void APWCapturePoint::UpdateGates(float Seconds)
 		{
 			continue;
 		}
-		if (It->IsAlive() && FMath::Max(FMath::Abs(Local.X), FMath::Abs(Local.Y)) < Layout->HalfSize)
+		const double FromMiddle = Layout->bHive ? Local.Size2D() : FMath::Max(FMath::Abs(Local.X), FMath::Abs(Local.Y));
+		if (It->IsAlive() && FromMiddle < Layout->HalfSize)
 		{
 			++Inside[static_cast<int32>(It->GetFaction())];
 		}
@@ -421,11 +502,18 @@ void APWCapturePoint::Tick(float DeltaSeconds)
 		}
 	}
 
+	UpdateCreep(DeltaSeconds);
+
 	// The flag flashes in the attacker's colour.
 	if (State.Attacker != EPWFaction::None && GetNetMode() != NM_DedicatedServer)
 	{
 		const bool bFlash = FMath::Fmod(GetWorld()->GetTimeSeconds(), 1.0) < 0.5;
 		PWBlocks::Paint(Flag, PWFaction::Color(bFlash ? State.Attacker : State.Holder));
+	}
+
+	if (HasAuthority())
+	{
+		WorkOnRebuild(DeltaSeconds);
 	}
 }
 
@@ -435,6 +523,13 @@ void APWCapturePoint::Use(EPWFaction Faction, const FString& PlayerName)
 	if (bMainBase)
 	{
 		FParse::Value(FCommandLine::Get(), TEXT("PWHackSeconds="), Timer); // Tests can't wait for that long.
+	}
+	if (CanRebuild(Faction))
+	{
+		RebuildLeft = GetRebuildSeconds();
+		UE_LOG(LogWorldside, Display, TEXT("BASE REBUILDING: %s by %s for %s"), *DisplayName, *PlayerName, PWFaction::Name(Faction));
+		ForceNetUpdate();
+		return;
 	}
 	const EPWFaction OldHolder = State.Holder;
 	if (!CanUse(Faction) || !State.Use(Faction, IsReachableBy(Faction), Timer))
@@ -456,6 +551,7 @@ void APWCapturePoint::HandOver()
 {
 	UE_LOG(LogWorldside, Display, TEXT("POINT TAKEN: %s now belongs to %s"), *DisplayName, PWFaction::Name(State.Holder));
 	HackedDoors = 0;
+	RebuildLeft = 0.0f;
 	UpdateLook();
 	ForceNetUpdate();
 	if (APWGameMode* GameMode = GetWorld()->GetAuthGameMode<APWGameMode>())
@@ -468,6 +564,7 @@ void APWCapturePoint::ResetToStart()
 {
 	State.Reset(StartHolder);
 	Energy->ResetToStart();
+	RebuildLeft = 0.0f;
 	HackedDoors = 0;
 	UpdateLook();
 	ForceNetUpdate();
@@ -491,7 +588,23 @@ void APWCapturePoint::PaintBuilding()
 		FLinearColor(0.38f, 0.2f, 0.06f),
 		FLinearColor(0.2f, 0.11f, 0.08f),
 	};
-	const FLinearColor* Colors = State.Holder == EPWFaction::Brood ? Infested : Clean;
+	// The Brood's own hive is darker and redder. In other hands it has dried out.
+	static const FLinearColor Living[Paints] = {
+		FLinearColor(0.11f, 0.035f, 0.07f),
+		FLinearColor(0.19f, 0.07f, 0.09f),
+		FLinearColor(0.17f, 0.1f, 0.09f),
+		FLinearColor(0.55f, 0.45f, 0.3f), // Bone
+		FLinearColor(0.35f, 0.2f, 0.06f), // Eggs
+	};
+	static const FLinearColor Dried[Paints] = {
+		FLinearColor(0.16f, 0.13f, 0.11f),
+		FLinearColor(0.22f, 0.18f, 0.15f),
+		FLinearColor(0.18f, 0.16f, 0.14f),
+		FLinearColor(0.45f, 0.42f, 0.36f),
+		FLinearColor(0.16f, 0.14f, 0.1f),
+	};
+	const bool bBrood = State.Holder == EPWFaction::Brood;
+	const FLinearColor* Colors = Layout->bHive ? (bBrood ? Living : Dried) : bBrood ? Infested : Clean;
 	for (int32 Paint = 0; Paint < Groups.Num(); ++Paint)
 	{
 		PWBlocks::Paint(Groups[Paint], Colors[Paint]);
@@ -499,10 +612,46 @@ void APWCapturePoint::PaintBuilding()
 	PWBlocks::Paint(Paving, Colors[static_cast<int32>(EPWPaint::Floor)]);
 }
 
+void APWCapturePoint::UpdateCreep(float DeltaSeconds)
+{
+	if (Creep.IsEmpty() || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	constexpr float SecondsForEach = 8.0f;
+	int32 Wanted = 0;
+	if (State.Holder == EPWFaction::Brood)
+	{
+		CreepSeconds += DeltaSeconds;
+		Wanted = FMath::Min(Creep.Num(), 1 + FMath::FloorToInt32(CreepSeconds / SecondsForEach));
+	}
+	if (Wanted == CreepShown)
+	{
+		return;
+	}
+	if (Creep[0]->GetInstanceCount() == 0)
+	{
+		const TArray<TArray<FPWBox>> Patches = PWCreep::Grow(*Layout);
+		for (int32 Stage = 0; Stage < Creep.Num(); ++Stage)
+		{
+			PWBlocks::Fill(Creep[Stage], Patches[Stage]);
+			PWBlocks::Paint(Creep[Stage], Stage % 2 == 0 ? FLinearColor(0.16f, 0.02f, 0.08f) : FLinearColor(0.1f, 0.02f, 0.1f));
+		}
+	}
+	CreepShown = Wanted;
+	for (int32 Stage = 0; Stage < Creep.Num(); ++Stage)
+	{
+		Creep[Stage]->SetVisibility(Stage < CreepShown);
+	}
+}
+
 void APWCapturePoint::UpdateLook()
 {
 	if (!PaintedFor.IsSet() || PaintedFor.GetValue() != State.Holder)
 	{
+		// What had been infested before this player came is overgrown already.
+		constexpr float LongAgo = 1000000.0f;
+		CreepSeconds = PaintedFor.IsSet() ? 0.0f : LongAgo;
 		PaintedFor = State.Holder;
 		PaintBuilding();
 	}

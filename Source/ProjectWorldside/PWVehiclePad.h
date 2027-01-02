@@ -30,6 +30,11 @@ public:
 	/** Server only. The same for a pad at a base. Call it right after spawning, once the base is set up. */
 	void SetUpAtBase(APWCapturePoint* InBase, TSubclassOf<APWVehicle> InCompactClass, TSubclassOf<APWVehicle> InBroodClass);
 
+	APWCapturePoint* GetBase() const { return Base; }
+
+	/** Server only. Looks after the vehicles of a pad that is about to go, because its base is rebuilt. */
+	void TakeOver(const APWVehiclePad& Old);
+
 private:
 	struct FMade
 	{
