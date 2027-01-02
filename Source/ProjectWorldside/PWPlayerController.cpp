@@ -285,6 +285,14 @@ void APWPlayerController::ClientKilled_Implementation(const FString& KillerName,
 	}
 }
 
+void APWPlayerController::ClientRespawnDelayed_Implementation(float Seconds, const FString& BaseName)
+{
+	if (APWHUD* HUD = GetHUD<APWHUD>())
+	{
+		HUD->ShowRespawnDelay(Seconds, BaseName);
+	}
+}
+
 void APWPlayerController::ClientKilledOwnSide_Implementation(const FString& VictimName)
 {
 	if (APWHUD* HUD = GetHUD<APWHUD>())

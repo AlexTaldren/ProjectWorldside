@@ -29,7 +29,7 @@ public:
 	void Disable() { bInUse = false; }
 	bool IsInUse() const { return bInUse; }
 
-	/** False once the energy has run out, until enough is brought back. Shields and spawning need it. */
+	/** False once the energy has run out, until enough is brought back. Shields and vehicle pads need it, and respawning is slow without it. */
 	bool IsPowered() const { return !bInUse || State.bPowered; }
 
 	/** From 0 to 1. */

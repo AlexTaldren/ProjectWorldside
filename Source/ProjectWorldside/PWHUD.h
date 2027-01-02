@@ -19,6 +19,7 @@ public:
 
 	void ShowHitMarker(bool bKilled);
 	void ShowDeath(const FString& InKillerName, bool bInByOwnSide);
+	void ShowRespawnDelay(float Seconds, const FString& BaseName);
 	void ShowTeamKill(const FString& VictimName);
 
 private:
@@ -52,7 +53,10 @@ private:
 	FString TeamKillVictim;
 	double TeamKillTime = -1.0;
 	bool bByOwnSide = false;
-	double DeathTime = 0.0;
+	double RespawnTime = 0.0;
+
+	/** The base without power that the player is waiting for, if that is why it takes longer. */
+	FString SlowBase;
 	double HitTime = -1.0;
 	double HurtTime = -1.0;
 	float LastHealth = 0.0f;
