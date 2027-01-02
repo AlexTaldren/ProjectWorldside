@@ -21,6 +21,10 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientKilled(const FString& KillerName, bool bByOwnSide);
 
+	/** The base where this player would appear has no power, so the wait is longer. */
+	UFUNCTION(Client, Reliable)
+	void ClientRespawnDelayed(float Seconds, const FString& BaseName);
+
 	/** Tells this player that they killed someone on their own side. */
 	UFUNCTION(Client, Reliable)
 	void ClientKilledOwnSide(const FString& VictimName);

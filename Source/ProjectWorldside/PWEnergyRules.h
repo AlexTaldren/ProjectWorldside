@@ -6,7 +6,8 @@
 /**
  * The rules of a base's energy, kept free of actors so that they are easy to read and test. All numbers are first guesses.
  *
- * Heavy fire and spawning use energy up. At zero the power fails: the shields drop, and nothing spawns there.
+ * Heavy fire and spawning use energy up. At zero the power fails: the shields drop, soldiers
+ * respawn there more slowly, and its pad makes no vehicles. Only losing the base stops its spawn rooms.
  * A supply truck that unloads in the courtyard brings it back. Soldiers in a home never need energy.
  */
 USTRUCT()
