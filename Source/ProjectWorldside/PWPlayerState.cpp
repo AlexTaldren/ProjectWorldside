@@ -5,4 +5,5 @@ void APWPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(APWPlayerState, Faction);
+	DOREPLIFETIME_CONDITION(APWPlayerState, bSpawnNearVehicles, COND_OwnerOnly);
 }

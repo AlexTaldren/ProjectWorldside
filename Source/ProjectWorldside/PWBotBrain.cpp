@@ -152,7 +152,6 @@ void FPWBotBrain::ChooseGoal(const APWCharacter& Soldier)
 	{
 		return;
 	}
-	SecondsToNewGoal = FMath::FRandRange(30.0f, 60.0f);
 	APWCapturePoint* Best = nullptr;
 	double BestScore = TNumericLimits<double>::Max();
 	for (TActorIterator<APWCapturePoint> It(Soldier.GetWorld()); It; ++It)
@@ -178,10 +177,14 @@ void FPWBotBrain::ChooseGoal(const APWCharacter& Soldier)
 		}
 	}
 	Goal = Best;
+	SecondsToNewGoal = FMath::FRandRange(30.0f, 60.0f);
 	if (!Best)
 	{
 		return;
 	}
+	// Give it time to get there first. Otherwise it would turn round half way.
+	constexpr double RunningSpeed = 600.0;
+	SecondsToNewGoal += static_cast<float>(FVector::Dist2D(Best->GetActorLocation(), Soldier.GetActorLocation()) / RunningSpeed);
 	// Somewhere in or near the control room.
 	constexpr double GuardRange = 1500.0;
 	const FVector Console = Best->GetConsoleLocation();

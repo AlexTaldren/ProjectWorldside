@@ -45,6 +45,26 @@ public:
 	APWWyrm();
 };
 
+/** Meridian Compact: a fast, lightly armoured carrier for a squad of eight. The driver is unarmed, and the gunner has a machine gun. */
+UCLASS()
+class APWTroopCarrier : public APWVehicle
+{
+	GENERATED_BODY()
+
+public:
+	APWTroopCarrier();
+};
+
+/** Veyl Brood: a long-legged runner that carries eight on its back. One of them fires spines. */
+UCLASS()
+class APWBroodback : public APWVehicle
+{
+	GENERATED_BODY()
+
+public:
+	APWBroodback();
+};
+
 /** Meridian Compact: a slow, unarmed truck that brings energy to bases. */
 UCLASS()
 class APWSupplyTruck : public APWSupplyVehicle

@@ -323,6 +323,11 @@ void UPWRiderComponent::UpdateAim(float Seconds)
 {
 	APWVehicle* Vehicle = Ride.Vehicle;
 	const int32 Seat = Ride.Seat;
+	if (!Vehicle->IsArmed(Seat))
+	{
+		bInCone = true;
+		return; // Passengers only look around.
+	}
 	FVector Target = AimPoint;
 	if (!bHasAimPoint)
 	{
@@ -368,7 +373,7 @@ void UPWRiderComponent::ServerAim_Implementation(FVector_NetQuantizeNormal Direc
 
 void UPWRiderComponent::Reload()
 {
-	if (Ride.Vehicle && Ride.Vehicle->GetGun(Ride.Seat).Local.TryReload(Now()))
+	if (Ride.Vehicle && Ride.Vehicle->IsArmed(Ride.Seat) && Ride.Vehicle->GetGun(Ride.Seat).Local.TryReload(Now()))
 	{
 		ServerReload();
 	}
@@ -421,7 +426,7 @@ void UPWRiderComponent::ServerFire_Implementation(FVector_NetQuantize10 Origin, 
 	constexpr double MaxOriginError = 800.0;
 	APWVehicle* Vehicle = Ride.Vehicle;
 	const FVector Wanted = Direction.GetSafeNormal();
-	if (!Vehicle || !Vehicle->IsAlive() || Wanted.IsZero() || Wanted.ContainsNaN() || Origin.ContainsNaN() || !FMath::IsFinite(ShotTime))
+	if (!Vehicle || !Vehicle->IsAlive() || !Vehicle->IsArmed(Ride.Seat) || Wanted.IsZero() || Wanted.ContainsNaN() || Origin.ContainsNaN() || !FMath::IsFinite(ShotTime))
 	{
 		return;
 	}

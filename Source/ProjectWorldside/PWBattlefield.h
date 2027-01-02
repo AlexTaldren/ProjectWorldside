@@ -3,43 +3,21 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "PWFaction.h"
+#include "PWMap.h"
 #include "PWBattlefield.generated.h"
 
 class APWCapturePoint;
-class FPWRouteMap;
-struct FPWBox;
-struct FPWSite;
+class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
 
-/** One main base or tower on the map. Its number in the list is also the number of its APWCapturePoint. */
-struct FPWPlannedBase
-{
-	const TCHAR* Name = TEXT("");
-	bool bMain = false;
-
-	/** Built in the Brood's way. Places are built like the faction whose home they are near. */
-	bool bHive = false;
-	FVector Place = FVector::ZeroVector;
-
-	/** Turned half way round. */
-	bool bTurned = false;
-
-	/** Who holds it when the war begins, and whose home is next to it. */
-	EPWFaction Side = EPWFaction::None;
-
-	TArray<int32> Links;
-};
-
 /**
- * The battle map: 700 by 360 metres of blocky ground between two homes, with three main bases and four outpost towers. A main base can
+ * The battle map: 4.6 by 3 kilometres of blocky land between two homes, with three main bases and six outpost towers. A main base can
  * only be attacked from a tower next to it, so the towers are fought over first. It is built in code, so that it can be played before
- * there is a map made in the editor.
+ * there is a map made in the editor. Where everything is, and why, is in PWMap.h.
  *
- *                 Ridge Tower ------ Quarry Tower
- *                /           \      /            \
- *   Compact - West Gate      Crossing       East Gate - Brood
- *                \           /      \            /
- *                 Mill Tower ------- Works Tower
+ *   Compact home ---- West Gate ------- Crossing ------- East Gate ---- Brood home
+ *                    /         \       /        \       /         \
+ *                 Ridge       Mill   Ford      Hollow  Works     Quarry
  */
 UCLASS()
 class APWBattlefield : public AActor
@@ -49,6 +27,7 @@ class APWBattlefield : public AActor
 public:
 	APWBattlefield();
 
+	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 
 	/** Server only. Adds the bases and every spawn spot. */
@@ -87,22 +66,18 @@ private:
 	/** One bit for each place that is a hive or a spire now. */
 	static uint32& GetHives();
 
-	/** The walls in front of both homes, each with three gates between its pieces. */
-	static TArray<FPWBox> GetHomeWalls();
-
-	/** Server only. Two ground vehicles, two flyers and two supply vehicles for each side, in its home. */
+	/** Server only. Two ground vehicles, two flyers, two supply vehicles and one for troops for each side, in its home. */
 	void SpawnVehiclePads();
 
-	static constexpr double HalfLength = 35000.0;
-	static constexpr double HalfWidth = 18000.0;
-	static constexpr double Ceiling = 7000.0;
-
-	/** Each home is the strip beyond this distance from the middle. */
-	static constexpr double HomeLine = 31000.0;
+	static constexpr double HalfLength = FPWMap::HalfLength;
+	static constexpr double HalfWidth = FPWMap::HalfWidth;
+	static constexpr double Ceiling = FPWMap::Ceiling;
+	static constexpr double HomeLine = FPWMap::HomeLine;
 
 	/** In pieces, because basements are holes in it. */
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Ground;
+	TArray<float> GroundShades;
 
 	/** Only to look at: the land beyond the edges, which flyers can see. */
 	UPROPERTY()
@@ -112,7 +87,20 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> Edges;
 
 	UPROPERTY()
-	TArray<TObjectPtr<UStaticMeshComponent>> Cover;
+	TArray<TObjectPtr<UStaticMeshComponent>> Roads;
+
+	/** These are on no list that is sent: each PC puts the same blocks in the same places. */
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Hills;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Rocks;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Trunks;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Crowns;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> CompactWalls;

@@ -129,6 +129,9 @@ void UPWBotSubsystem::Tour(APWPlayerController& Player, float DeltaSeconds)
 	};
 	// Sites: 0 is the Compact's gate, 1 a tower, 3 the Crossing and 6 the Brood's gate. Places are from the middle of the site.
 	static const FView Views[] = {
+		{ 3, FVector(-90000, -75000, 30000), FRotator(-16, 40, 0) },  // The middle of the map from high up
+		{ 0, FVector(7000, -700, 250), FRotator(0, -18, 0) },         // The road from West Gate to Crossing
+		{ 0, FVector(-12000, 0, 900), FRotator(-8, 0, 0) },           // The vehicles outside West Gate
 		{ 3, FVector(-7500, -6500, 3500), FRotator(-22, 41, 0) },   // A main base from above
 		{ 0, FVector(-6500, 900, 250), FRotator(0, -5, 0) },        // A vehicle gate with its shield
 		{ 0, FVector(-2900, -5500, 170), FRotator(0, 65, 0) },      // An outside door

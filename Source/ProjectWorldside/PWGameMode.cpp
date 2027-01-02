@@ -207,15 +207,28 @@ void APWGameMode::RestartPlayerAtPlayerStart(AController* NewPlayer, AActor* Sta
 AActor* APWGameMode::ChooseBattleStart(AController* Player)
 {
 	// Spawn at the closest base to where the last soldier died, if it is safe. The home is always there as a last choice.
+	// Towers have no vehicles and the next base is a long way off, so a tower counts only if it is close to the fight, and not at all
+	// for someone who wants a vehicle. The penalties are all longer than the map, so they decide before the distance does.
 	constexpr double Variety = 2000.0;
 	constexpr double TooClose = 700.0; // An enemy in the same room.
 	constexpr double SameFloor = 200.0;
-	constexpr double HomePenalty = 100000.0;
-	constexpr double SiegePenalty = 200000.0;
+	constexpr double CloseToFight = 60000.0;
+	constexpr double HomePenalty = 1.e6;
+	constexpr double TowerPenalty = 2.e6;
+	constexpr double SiegePenalty = 4.e6;
 	UWorld* World = GetWorld();
 	const APWPlayerState* State = Player ? Player->GetPlayerState<APWPlayerState>() : nullptr;
 	const EPWFaction Faction = State ? State->GetFaction() : EPWFaction::None;
 	const FVector From = State ? State->LastDeathLocation : FVector::ZeroVector;
+	// People start their first life next to a vehicle, and bots start at the front. A test can choose.
+	const bool bFirstLife = State && State->LastDeathTime < 0.0;
+	FString TestStart;
+	if (bFirstLife)
+	{
+		FParse::Value(FCommandLine::Get(), TEXT("PWStart="), TestStart);
+	}
+	const bool bAtHome = TestStart == TEXT("home");
+	const bool bNearVehicles = State && (State->bSpawnNearVehicles || TestStart == TEXT("gate") || (bFirstLife && TestStart.IsEmpty() && !State->IsABot()));
 	AActor* Best = nullptr;
 	double BestScore = TNumericLimits<double>::Max();
 	for (TActorIterator<APWSpawnSpot> Spot(World); Spot; ++Spot)
@@ -228,11 +241,13 @@ AActor* APWGameMode::ChooseBattleStart(AController* Player)
 			{
 				continue;
 			}
-			Score += FVector::Dist2D(Location, From) + (State && State->BesiegedBase == Point->GetIndex() ? SiegePenalty : 0.0);
+			const double Away = FVector::Dist2D(Location, From);
+			const bool bAvoid = !Point->IsMainBase() && (bNearVehicles || Away > CloseToFight);
+			Score += Away + (bAvoid ? TowerPenalty : 0.0) + (State && State->BesiegedBase == Point->GetIndex() ? SiegePenalty : 0.0);
 		}
 		else if (Spot->HomeOf == Faction || Faction == EPWFaction::None) // No side yet: Unreal asks once before the login is done.
 		{
-			Score += HomePenalty;
+			Score += bAtHome ? 0.0 : HomePenalty;
 		}
 		else
 		{
@@ -320,6 +335,11 @@ void APWGameMode::SoldierKilled(APWCharacter& Victim, AController* Killer)
 		// A bot that dies as soon as it appears comes back somewhere else once. People may want to go on defending.
 		constexpr double ShortLife = 15.0;
 		const bool bShortLife = VictimState->LastDeathTime - VictimState->LastSpawnTime < ShortLife;
+		if (VictimState->IsABot())
+		{
+			constexpr float ShareNearVehicles = 0.3f;
+			VictimState->bSpawnNearVehicles = FMath::FRand() < ShareNearVehicles;
+		}
 		VictimState->BesiegedBase = VictimState->IsABot() && bShortLife ? VictimState->LastSpawnBase : INDEX_NONE;
 	}
 	if (VictimController)

@@ -3,7 +3,7 @@
 An original large-scale combined arms shooter: infantry, vehicles and aircraft in a persistent three-way war.
 This is the prototype, built with Unreal Engine 5.9 and C++.
 
-Right now the Meridian Compact and the Veyl Brood fight over three fortresses and four outpost towers on a blocky map, on your own PC or on a server.
+Right now the Meridian Compact and the Veyl Brood fight over three fortresses and six outpost towers on a map of 4.6 by 3 kilometres, on your own PC or on a server.
 Compact riflemen carry the service rifle, and Brood Warriors fire spines. The Compact has tanks and gunships, and the Brood has
 siege beasts and Wyrms. Bots fill both sides, and use vehicles too. Friendly fire is always on.
 
@@ -17,6 +17,7 @@ siege beasts and Wyrms. Bots fill both sides, and use vehicles too. Friendly fir
 | Left mouse button (supply truck) | Deploy or pack up, to fill up at home or unload at a base |
 | F | Change seat in a vehicle |
 | T | Switch sides |
+| V | Choose where you respawn: at the front, or at a main base with vehicles |
 | Left Shift | Sprint (forwards only) |
 | Left Ctrl or C | Crouch |
 | Space | Jump |
@@ -43,7 +44,7 @@ Close the game window to stop both. In a terminal, `-Bots 10` changes the number
 
 ## How bases change hands
 
-There are three main bases (West Gate, Crossing and East Gate) and four towers between them. A lattice links the main bases in a
+There are three main bases (West Gate, Crossing and East Gate) and six towers, two for each of them. A lattice links the main bases in a
 row: West Gate, Crossing, East Gate. Each home is linked to the gate beside it. Towers aren't part of the lattice.
 
 **Main bases**
@@ -59,10 +60,20 @@ row: West Gate, Crossing, East Gate. Each home is linked to the gate beside it. 
 
 **Towers** can be attacked by anyone at any time. Hold E at the console for 15 seconds, and the tower is yours at once.
 
-You respawn at the closest safe base your side holds, or at home. A side that holds all three main bases wins, and 15 seconds later the war
+You respawn at the closest main base your side holds, or at a tower if it is within 600 metres of where you died, or else at home. Towers
+have no vehicles, so press V to respawn at a main base instead. Your first soldier always starts at one. A side that holds all three main bases wins, and 15 seconds later the war
 starts again. The home behind each gate can't be taken, and it hurts enemies who walk in.
 
-The rules are in `PWCaptureRules.h`, and the map is in `PWBattlefield.cpp`.
+The rules are in `PWCaptureRules.h`, and the map is in `PWMap.cpp`.
+
+## The map
+
+Neighbouring main bases are 1.25 kilometres apart, so you need a vehicle to get from one to the next. At full speed a tank takes about a
+minute and a half, a troop transport just over a minute, and a gunship less than one. Running takes three. Each main base has two towers about
+270 metres away. The distances follow Planetside 1. Roads link the homes, main bases and towers, and steep hills block the view between them.
+
+The Compact starts with West Gate, its towers and Ford Tower. The Brood starts with East Gate, its towers and Hollow Tower. Both of those towers are
+next to Crossing, which nobody holds, so the fight starts there.
 
 ## Towers and main bases
 
@@ -96,8 +107,8 @@ Their shapes are in `PWLayout.cpp`. Bots find their way with `PWRoutes`, which w
 
 ## Vehicles
 
-Each home has six pads: two for ground vehicles, in line with the outer gates, two for flyers, closer to where you appear, and two
-for supply trucks at the far ends. Each main base also has a pad in its courtyard that makes a ground vehicle for whoever holds it.
+Each home has seven pads: two for ground vehicles, two for flyers, two for supply trucks and one for a troop transport.
+Each main base makes three vehicles for whoever holds it: a ground vehicle in the courtyard, and a troop transport and a flyer outside the walls.
 Walk up to one and press E. A lost vehicle is replaced after 30 seconds.
 
 | Vehicle | Side | Seats | Good at |
@@ -106,6 +117,8 @@ Walk up to one and press E. A lost vehicle is replaced after 30 seconds.
 | Gunship | Compact | Pilot with rockets, gunner with a nose turret | Hovering over a fight |
 | Siege Beast | Brood | Handler who lobs bile, rider who fires spines | Clearing a base with big explosions |
 | Wyrm | Brood | One rider who spits acid | Fast attacks. It flies where you look |
+| Troop Carrier | Compact | Driver, gunner and six passengers | Bringing a squad to the next base |
+| Broodback | Brood | Handler, gunner and six passengers | The same |
 
 - The camera is behind the vehicle. Your gun points at the crosshair, which turns red where the gun can't reach.
 - You can get out in the air, and falling doesn't hurt. Everyone inside dies with the vehicle.
