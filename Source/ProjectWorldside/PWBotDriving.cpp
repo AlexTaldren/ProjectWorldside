@@ -20,10 +20,10 @@
 
 APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 {
-	constexpr double WalkToEmpty = 9000.0;
+	constexpr double WalkToEmpty = 16000.0; // From a gate to the pads in the home behind it.
 	constexpr double WalkToCrewed = 2500.0;
 	constexpr double SlowEnough = 300.0;
-	// Soldiers start at a gate base, a little further than that from the supply vehicles. For a test, walk all the way.
+	// A test of supplies needs the bots to walk there from anywhere.
 	const double WalkToFree = bLovesSupplies ? TNumericLimits<double>::Max() : WalkToEmpty;
 	APWVehicle* Best = nullptr;
 	double BestDistance = TNumericLimits<double>::Max();
