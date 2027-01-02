@@ -1,4 +1,8 @@
 #include "PWCapturePoint.h"
+#include "CollisionQueryParams.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -8,6 +12,7 @@
 #include "PWBlocks.h"
 #include "PWCharacter.h"
 #include "PWGameMode.h"
+#include "PWLayout.h"
 #include "PWRiderComponent.h"
 #include "PWVehicle.h"
 #include "ProjectWorldside.h"
@@ -17,43 +22,111 @@ APWCapturePoint::APWCapturePoint()
 	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
 	bAlwaysRelevant = true;
-	SetNetUpdateFrequency(10.0f);
+	SetNetUpdateFrequency(4.0f); // Anything that matters at once is sent with ForceNetUpdate.
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Static);
 	Energy = CreateDefaultSubobject<UPWBaseEnergyComponent>(TEXT("Energy"));
+}
 
-	Console = PWBlocks::Add(*this, RootComponent, TEXT("Console"), FVector(0, 0, 70), FVector(1.2, 1.2, 1.4), true);
-	Flag = PWBlocks::Add(*this, RootComponent, TEXT("Flag"), FVector(0, 0, 820), FVector(0.6, 0.6, 13.6), false);
-
-	// Cover on all four sides, with wide gaps at the corners.
-	Walls.Add(PWBlocks::Add(*this, RootComponent, TEXT("WallNorth"), FVector(900, 0, 75), FVector(1, 7, 1.5), true));
-	Walls.Add(PWBlocks::Add(*this, RootComponent, TEXT("WallSouth"), FVector(-900, 0, 75), FVector(1, 7, 1.5), true));
-	Walls.Add(PWBlocks::Add(*this, RootComponent, TEXT("WallEast"), FVector(0, 900, 125), FVector(7, 1, 2.5), true));
-	Walls.Add(PWBlocks::Add(*this, RootComponent, TEXT("WallWest"), FVector(0, -900, 125), FVector(7, 1, 2.5), true));
-
-	// The spawn buildings don't block anything, so that nobody can get stuck where they appear.
-	int32 Number = 0;
-	for (const double Side : { -1.0, 1.0 })
+void APWCapturePoint::BuildFrom(const FPWLayout& InLayout)
+{
+	Layout = &InLayout;
+	for (int32 Paint = 0; Paint < static_cast<int32>(EPWPaint::Count); ++Paint)
 	{
-		for (const double Offset : { -300.0, 0.0, 300.0 })
+		Groups.Add(PWBlocks::AddGroup(*this, RootComponent, FName(TEXT("Blocks"), Paint + 1), true));
+	}
+	Paving = PWBlocks::AddGroup(*this, RootComponent, TEXT("Paving"), false);
+	Console = PWBlocks::Add(*this, RootComponent, TEXT("Console"), Layout->Console + FVector(0, 0, 70), FVector(1.2, 1.2, 1.4), true);
+	// It goes up through the roof, so that everyone outside can see who holds the place.
+	Flag = PWBlocks::Add(*this, RootComponent, TEXT("Flag"), Layout->Console + FVector(0, 0, 820), FVector(0.6, 0.6, 13.6), false);
+
+	for (int32 Door = 0; Door < Layout->Doors.Num(); ++Door)
+	{
+		const FPWBox& Box = Layout->Doors[Door];
+		UStaticMeshComponent* Panel = PWBlocks::Add(*this, RootComponent, FName(TEXT("Door"), Door + 1), Box.GetCentre(), Box.GetSize() / 100.0, true);
+		Panel->SetMobility(EComponentMobility::Movable);
+		DoorPanels.Add(Panel);
+	}
+	HackedSecondsLeft.SetNumZeroed(Layout->Doors.Num());
+	for (int32 Shield = 0; Shield < Layout->Shields.Num(); ++Shield)
+	{
+		const FPWBox& Box = Layout->Shields[Shield];
+		UStaticMeshComponent* Wall = PWBlocks::Add(*this, RootComponent, FName(TEXT("Shield"), Shield + 1), Box.GetCentre(), Box.GetSize() / 100.0, true);
+		Wall->SetVisibility(false);
+		Wall->CanCharacterStepUpOn = ECB_No;
+		ShieldWalls.Add(Wall);
+	}
+	ShieldBars = PWBlocks::AddGroup(*this, RootComponent, TEXT("ShieldBars"), false);
+	ShieldBars->SetCastShadow(false);
+
+	// The spawn machines don't block anything, so that nobody can get stuck where they appear.
+	SpawnTubes = PWBlocks::AddGroup(*this, RootComponent, TEXT("SpawnTubes"), false);
+	Nests = PWBlocks::AddGroup(*this, RootComponent, TEXT("Nests"), false);
+	NestGlow = PWBlocks::AddGroup(*this, RootComponent, TEXT("NestGlow"), false);
+}
+
+void APWCapturePoint::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	if (!Layout)
+	{
+		return;
+	}
+	const auto MakeBox = [](const FVector& Centre, const FVector& Size)
+	{
+		FPWBox Box;
+		Box.Min = Centre - Size * 0.5;
+		Box.Max = Centre + Size * 0.5;
+		return Box;
+	};
+	TArray<TArray<FPWBox>> ByPaint;
+	ByPaint.SetNum(Groups.Num());
+	TArray<FPWBox> Thin;
+	for (const FPWBox& Box : Layout->Blocks)
+	{
+		(Box.bSolid ? ByPaint[static_cast<int32>(Box.Paint)] : Thin).Add(Box);
+	}
+	for (int32 Paint = 0; Paint < Groups.Num(); ++Paint)
+	{
+		PWBlocks::Fill(Groups[Paint], ByPaint[Paint]);
+	}
+	PWBlocks::Fill(Paving, Thin);
+
+	TArray<FPWBox> Bars;
+	for (const FPWBox& Shield : Layout->Shields)
+	{
+		constexpr double Spacing = 50.0;
+		constexpr double Thickness = 6.0;
+		const FVector Centre = Shield.GetCentre();
+		const FVector Size = Shield.GetSize();
+		for (double Height = Shield.Min.Z + Spacing / 2; Height < Shield.Max.Z; Height += Spacing)
 		{
-			const FVector Spot(Offset, Side * 1700.0, 0.0);
-			SpawnTubes.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("Tube"), ++Number), Spot + FVector(0, 0, 130), FVector(1.2, 1.2, 2.6), false));
-			Nest.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("Nest"), Number), Spot + FVector(0, 0, 50), FVector(2.4, 1.8, 1), false));
-			Nest.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("NestGlow"), Number), Spot + FVector(0, 0, 110), FVector(0.8, 0.6, 0.5), false));
+			Bars.Add(MakeBox(FVector(Centre.X, Centre.Y, Height), FVector(Thickness, Size.Y, Thickness)));
 		}
 	}
-	// Roots that lead from the nests to the console.
-	Nest.Add(PWBlocks::Add(*this, RootComponent, TEXT("RootA"), FVector(450, 0, 5), FVector(0.8, 30, 0.1), false));
-	Nest.Add(PWBlocks::Add(*this, RootComponent, TEXT("RootB"), FVector(-450, 0, 5), FVector(0.8, 30, 0.1), false));
-	Nest.Add(PWBlocks::Add(*this, RootComponent, TEXT("RootC"), FVector(0, 0, 5), FVector(10, 1.2, 0.1), false));
+	PWBlocks::Fill(ShieldBars, Bars);
+
+	TArray<FPWBox> Tubes;
+	TArray<FPWBox> Mounds;
+	TArray<FPWBox> Glow;
+	for (const FVector& Place : Layout->SpawnMachines)
+	{
+		Tubes.Add(MakeBox(Place + FVector(0, 0, 130), FVector(90, 120, 260)));
+		Mounds.Add(MakeBox(Place + FVector(0, 0, 50), FVector(90, 180, 100)));
+		Glow.Add(MakeBox(Place + FVector(0, 0, 115), FVector(60, 80, 30)));
+	}
+	PWBlocks::Fill(SpawnTubes, Tubes);
+	PWBlocks::Fill(Nests, Mounds);
+	PWBlocks::Fill(NestGlow, Glow);
 }
 
 void APWCapturePoint::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(APWCapturePoint, State);
+	DOREPLIFETIME(APWCapturePoint, OpenDoors);
+	DOREPLIFETIME(APWCapturePoint, HackedDoors);
 	DOREPLIFETIME(APWCapturePoint, DisplayName);
 	DOREPLIFETIME(APWCapturePoint, Index);
 	DOREPLIFETIME(APWCapturePoint, LinkMask);
@@ -74,23 +147,56 @@ void APWCapturePoint::SetUp(int32 InIndex, const FString& InName, EPWFaction InS
 	ResetToStart();
 }
 
+void APWCapturePoint::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+	Energy->OnPowerChanged.AddUObject(this, &APWCapturePoint::UpdateLook);
+}
+
 void APWCapturePoint::BeginPlay()
 {
 	Super::BeginPlay();
-	for (UStaticMeshComponent* Wall : Walls)
+	const FLinearColor Colors[] = {
+		FLinearColor(0.2f, 0.22f, 0.24f),  // Wall
+		FLinearColor(0.34f, 0.35f, 0.35f), // Partition
+		FLinearColor(0.15f, 0.15f, 0.16f), // Floor
+		FLinearColor(0.5f, 0.3f, 0.08f),   // Trim
+		FLinearColor(0.18f, 0.24f, 0.14f), // Cover
+	};
+	static_assert(UE_ARRAY_COUNT(Colors) == static_cast<int32>(EPWPaint::Count));
+	for (int32 Paint = 0; Paint < Groups.Num(); ++Paint)
 	{
-		PWBlocks::Paint(Wall, FLinearColor(0.22f, 0.24f, 0.26f));
+		PWBlocks::Paint(Groups[Paint], Colors[Paint]);
 	}
-	for (UStaticMeshComponent* Tube : SpawnTubes)
+	PWBlocks::Paint(Paving, Colors[static_cast<int32>(EPWPaint::Floor)]);
+	PWBlocks::Paint(SpawnTubes, FLinearColor(0.55f, 0.6f, 0.62f));
+	PWBlocks::Paint(Nests, FLinearColor(0.02f, 0.015f, 0.025f));
+	PWBlocks::Paint(NestGlow, FLinearColor(1.0f, 0.45f, 0.05f));
+	if (GetNetMode() != NM_DedicatedServer)
 	{
-		PWBlocks::Paint(Tube, FLinearColor(0.55f, 0.6f, 0.62f));
-	}
-	for (UStaticMeshComponent* Part : Nest)
-	{
-		const bool bGlow = Part->GetName().StartsWith(TEXT("NestGlow"));
-		PWBlocks::Paint(Part, bGlow ? FLinearColor(1.0f, 0.45f, 0.05f) : FLinearColor(0.02f, 0.015f, 0.025f));
+		AddLamps();
 	}
 	UpdateLook();
+}
+
+void APWCapturePoint::AddLamps()
+{
+	// Only for those who have a screen. They cast no shadows and go out far away, because there are many of them.
+	for (const FVector& Place : Layout->Lamps)
+	{
+		UPointLightComponent* Lamp = NewObject<UPointLightComponent>(this);
+		Lamp->SetMobility(EComponentMobility::Movable);
+		Lamp->SetupAttachment(RootComponent);
+		Lamp->SetRelativeLocation(Place);
+		Lamp->SetCastShadows(false);
+		Lamp->SetIntensityUnits(ELightUnits::Candelas);
+		Lamp->SetIntensity(12.0f);
+		Lamp->SetAttenuationRadius(900.0f);
+		Lamp->SetLightColor(FLinearColor(1.0f, 0.9f, 0.75f));
+		Lamp->MaxDrawDistance = 5000.0f;
+		Lamp->MaxDistanceFadeRange = 1000.0f;
+		Lamp->RegisterComponent();
+	}
 }
 
 TArray<APWCapturePoint*> APWCapturePoint::GetAll(const UWorld* World)
@@ -124,14 +230,24 @@ bool APWCapturePoint::IsReachableBy(EPWFaction Faction) const
 	return false;
 }
 
+FVector APWCapturePoint::GetConsoleLocation() const
+{
+	return GetActorTransform().TransformPosition(Layout->Console);
+}
+
+bool APWCapturePoint::IsNearConsole(const FVector& Location, double Range) const
+{
+	constexpr double SameFloor = 200.0;
+	constexpr double SoldierMiddle = 90.0;
+	const FVector Place = GetConsoleLocation();
+	return FMath::Abs(Location.Z - SoldierMiddle - Place.Z) < SameFloor && FVector::DistSquared2D(Location, Place) < Range * Range;
+}
+
 bool APWCapturePoint::IsEnemyOfAttackerNear() const
 {
 	for (TActorIterator<APWCharacter> It(GetWorld()); It; ++It)
 	{
-		// Someone high above doesn't hold up a capture, but a tank's crew does.
-		const bool bFlying = It->IsRiding() && It->GetRider()->GetVehicle()->Flies();
-		if (It->IsAlive() && !bFlying && It->GetFaction() != State.Attacker
-			&& FVector::DistSquared2D(It->GetActorLocation(), GetActorLocation()) < ContestRange * ContestRange)
+		if (It->IsAlive() && !It->IsRiding() && It->GetFaction() != State.Attacker && IsNearConsole(It->GetActorLocation(), Layout->ContestRange))
 		{
 			return true;
 		}
@@ -139,9 +255,162 @@ bool APWCapturePoint::IsEnemyOfAttackerNear() const
 	return false;
 }
 
+bool APWCapturePoint::IsSecured() const
+{
+	return State.Holder != EPWFaction::None && Energy->IsPowered();
+}
+
+int32 APWCapturePoint::FindDoor(const FVector& Location, EPWFaction Faction) const
+{
+	constexpr double Reach = 200.0;
+	if (Faction == EPWFaction::None || !IsSecured())
+	{
+		return INDEX_NONE;
+	}
+	const FVector Local = GetActorTransform().InverseTransformPosition(Location);
+	for (int32 Door = 0; Door < Layout->Doors.Num(); ++Door)
+	{
+		const FPWBox& Box = Layout->Doors[Door];
+		const double AwayX = FMath::Max3(0.0, Box.Min.X - Local.X, Local.X - Box.Max.X);
+		const double AwayY = FMath::Max3(0.0, Box.Min.Y - Local.Y, Local.Y - Box.Max.Y);
+		if (Local.Z > Box.Min.Z && Local.Z < Box.Max.Z && AwayX * AwayX + AwayY * AwayY < Reach * Reach
+			&& IsDoorHacked(Door) == (Faction == State.Holder))
+		{
+			return Door;
+		}
+	}
+	return INDEX_NONE;
+}
+
+void APWCapturePoint::UseDoor(int32 Door, EPWFaction Faction, const FString& PlayerName)
+{
+	if (!Layout->Doors.IsValidIndex(Door) || !IsSecured() || Faction == EPWFaction::None)
+	{
+		return;
+	}
+	const uint8 Bit = static_cast<uint8>(1 << Door);
+	if (Faction == State.Holder)
+	{
+		HackedDoors &= static_cast<uint8>(~Bit);
+		UE_LOG(LogWorldside, Display, TEXT("DOOR LOCKED: door %d of %s by %s"), Door + 1, *DisplayName, *PlayerName);
+	}
+	else
+	{
+		HackedDoors |= Bit;
+		HackedSecondsLeft[Door] = HackedSeconds;
+		UE_LOG(LogWorldside, Display, TEXT("DOOR HACKED: door %d of %s by %s"), Door + 1, *DisplayName, *PlayerName);
+	}
+	UpdateGates(0.0f);
+	UpdateLook();
+	ForceNetUpdate();
+}
+
+void APWCapturePoint::IgnorePassableShields(const UWorld* World, EPWFaction Faction, FCollisionQueryParams& Params)
+{
+	for (TActorIterator<APWCapturePoint> It(World); It; ++It)
+	{
+		if (It->PassesShields(Faction))
+		{
+			for (const UStaticMeshComponent* Wall : It->ShieldWalls)
+			{
+				Params.AddIgnoredComponent(Wall);
+			}
+		}
+	}
+}
+
+void APWCapturePoint::UpdateGates(float Seconds)
+{
+	if (Layout->Doors.IsEmpty() && ShieldWalls.IsEmpty())
+	{
+		return;
+	}
+	constexpr double OpensAt = 350.0;
+	constexpr double StaysOpenAt = 120.0;
+	constexpr double Around = 1500.0;
+	const bool bSecured = IsSecured();
+	const FTransform Place = GetActorTransform();
+	uint8 Wanted = bSecured ? HackedDoors : 0xFF;
+	for (TActorIterator<APWCharacter> It(GetWorld()); It; ++It)
+	{
+		const FVector Local = Place.InverseTransformPosition(It->GetActorLocation());
+		if (It->IsRiding() || FMath::Max(FMath::Abs(Local.X), FMath::Abs(Local.Y)) > Layout->HalfSize + Around)
+		{
+			continue;
+		}
+		for (UStaticMeshComponent* Wall : ShieldWalls)
+		{
+			It->GetCapsuleComponent()->IgnoreComponentWhenMoving(Wall, PassesShields(It->GetFaction()));
+		}
+		if (!HasAuthority() || !It->IsAlive())
+		{
+			continue;
+		}
+		for (int32 Door = 0; Door < Layout->Doors.Num(); ++Door)
+		{
+			const FPWBox& Box = Layout->Doors[Door];
+			const double AwayX = FMath::Max3(0.0, Box.Min.X - Local.X, Local.X - Box.Max.X);
+			const double AwayY = FMath::Max3(0.0, Box.Min.Y - Local.Y, Local.Y - Box.Max.Y);
+			// An open door doesn't shut on anyone.
+			const uint8 Bit = static_cast<uint8>(1 << Door);
+			const double Range = It->GetFaction() == State.Holder ? OpensAt : (OpenDoors & Bit) != 0 ? StaysOpenAt : 0.0;
+			if (Local.Z > Box.Min.Z && Local.Z < Box.Max.Z && AwayX * AwayX + AwayY * AwayY < Range * Range)
+			{
+				Wanted |= Bit;
+			}
+		}
+	}
+	if (!HasAuthority())
+	{
+		return;
+	}
+	for (int32 Door = 0; Door < HackedSecondsLeft.Num(); ++Door)
+	{
+		if (IsDoorHacked(Door))
+		{
+			HackedSecondsLeft[Door] -= Seconds;
+			if (HackedSecondsLeft[Door] <= 0.0f)
+			{
+				HackedDoors &= static_cast<uint8>(~(1 << Door));
+			}
+		}
+	}
+	if (Wanted != OpenDoors)
+	{
+		OpenDoors = Wanted;
+		UpdateLook();
+		ForceNetUpdate();
+	}
+}
+
 void APWCapturePoint::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	constexpr float SecondsBetweenGates = 0.1f;
+	SecondsToGates -= DeltaSeconds;
+	if (SecondsToGates <= 0.0f)
+	{
+		UpdateGates(SecondsBetweenGates - SecondsToGates);
+		SecondsToGates = SecondsBetweenGates;
+	}
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		for (int32 Door = 0; Door < DoorPanels.Num(); ++Door)
+		{
+			// Doors slide up into the wall above them.
+			constexpr double Rise = 235.0;
+			constexpr float SlideSpeed = 900.0f;
+			FVector Place = DoorPanels[Door]->GetRelativeLocation();
+			const double Shut = Layout->Doors[Door].GetCentre().Z;
+			const double Wanted = (OpenDoors & (1 << Door)) != 0 ? Shut + Rise : Shut;
+			if (Place.Z != Wanted)
+			{
+				Place.Z = FMath::FInterpConstantTo(Place.Z, Wanted, DeltaSeconds, SlideSpeed);
+				DoorPanels[Door]->SetRelativeLocation(Place);
+			}
+		}
+	}
 
 	if (HasAuthority() && State.Attacker != EPWFaction::None)
 	{
@@ -151,6 +420,7 @@ void APWCapturePoint::Tick(float DeltaSeconds)
 		{
 			UE_LOG(LogWorldside, Display, TEXT("POINT TAKEN: %s now belongs to %s"), *DisplayName, PWFaction::Name(State.Holder));
 			Energy->HandOver();
+			HackedDoors = 0;
 			UpdateLook();
 			ForceNetUpdate();
 			if (APWGameMode* GameMode = GetWorld()->GetAuthGameMode<APWGameMode>())
@@ -190,6 +460,7 @@ void APWCapturePoint::ResetToStart()
 {
 	State.Reset(StartHolder);
 	Energy->ResetToStart();
+	HackedDoors = 0;
 	UpdateLook();
 	ForceNetUpdate();
 }
@@ -198,12 +469,22 @@ void APWCapturePoint::UpdateLook()
 {
 	PWBlocks::Paint(Flag, PWFaction::Color(State.Holder));
 	PWBlocks::Paint(Console, PWFaction::Color(State.Holder));
-	for (UStaticMeshComponent* Tube : SpawnTubes)
+	SpawnTubes->SetVisibility(State.Holder == EPWFaction::Compact);
+	Nests->SetVisibility(State.Holder == EPWFaction::Brood);
+	NestGlow->SetVisibility(State.Holder == EPWFaction::Brood);
+
+	const bool bSecured = IsSecured();
+	PWBlocks::Paint(ShieldBars, PWFaction::Color(State.Holder) * 3.0f);
+	ShieldBars->SetVisibility(bSecured);
+	for (UStaticMeshComponent* Wall : ShieldWalls)
 	{
-		Tube->SetVisibility(State.Holder == EPWFaction::Compact);
+		Wall->SetCollisionEnabled(bSecured ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	}
-	for (UStaticMeshComponent* Part : Nest)
+	for (int32 Door = 0; Door < DoorPanels.Num(); ++Door)
 	{
-		Part->SetVisibility(State.Holder == EPWFaction::Brood);
+		const bool bOpen = (OpenDoors & (1 << Door)) != 0;
+		DoorPanels[Door]->SetCollisionEnabled(bOpen ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+		// A hacked door shows the colour of those who broke it open.
+		PWBlocks::Paint(DoorPanels[Door], PWFaction::Color(IsDoorHacked(Door) ? PWFaction::Other(State.Holder) : State.Holder) * 0.7f);
 	}
 }

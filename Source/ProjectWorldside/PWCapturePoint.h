@@ -5,14 +5,22 @@
 #include "PWCaptureRules.h"
 #include "PWCapturePoint.generated.h"
 
+class UInstancedStaticMeshComponent;
 class UPWBaseEnergyComponent;
 class UStaticMeshComponent;
+struct FCollisionQueryParams;
+struct FPWBox;
+struct FPWLayout;
 
 /**
- * A base that can be taken: a console, some cover, and spawn tubes or a nest for whoever holds it.
+ * A place that can be taken: a building with a console in its control room, and spawn tubes or nests for whoever holds it.
+ * The kinds are in PWBases.h, and their shapes come from PWLayout. The actor stands at ground level in the middle of the place.
  * The rules are in FPWCaptureState. The server runs them, and everyone is told the state.
+ *
+ * Doors and shields only work against enemies, while the place has a holder and power. Doors open by themselves for the holder's
+ * soldiers, and enemies have to hack them. Shields let the holder's soldiers and vehicles through, but stop every shot.
  */
-UCLASS()
+UCLASS(Abstract)
 class APWCapturePoint : public AActor
 {
 	GENERATED_BODY()
@@ -21,6 +29,8 @@ public:
 	APWCapturePoint();
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -31,15 +41,24 @@ public:
 	static TArray<APWCapturePoint*> GetAll(const UWorld* World);
 
 	const FPWCaptureState& GetState() const { return State; }
+
+	/** Also the place's number in APWBattlefield::GetPlan and in the route map. */
 	int32 GetIndex() const { return Index; }
 	const FString& GetDisplayName() const { return DisplayName; }
 	bool IsLinkedTo(const APWCapturePoint& Other) const { return (LinkMask & (1 << Other.Index)) != 0; }
+	const FPWLayout& GetLayout() const { return *Layout; }
 
 	/** What keeps the shields up and the spawn rooms working. */
 	UPWBaseEnergyComponent* GetEnergy() const { return Energy; }
 
 	/** Whether this side holds a base next to this one, or has its home next to it. */
 	bool IsReachableBy(EPWFaction Faction) const;
+
+	/** The floor under the console, which is upstairs. */
+	FVector GetConsoleLocation() const;
+
+	/** Whether a soldier at this place can reach the console. */
+	bool IsAtConsole(const FVector& Location) const { return IsNearConsole(Location, UseRange); }
 
 	/** Whether the use key at the console would do anything for this side. */
 	bool CanUse(EPWFaction Faction) const { return State.CanUse(Faction, IsReachableBy(Faction)); }
@@ -50,19 +69,67 @@ public:
 	/** Server only. Back to how the war began. */
 	void ResetToStart();
 
-	/** How close to the console a soldier must be to use it, and to hold up the other side's timer. */
+	/** Whether the holder's soldiers still appear here while someone is taking it. */
+	bool SpawnsDuringCapture() const { return bSpawnsDuringCapture; }
+
+	// Doors and shields.
+
+	/** Whether doors and shields are working. */
+	bool IsSecured() const;
+
+	bool PassesShields(EPWFaction Faction) const { return !IsSecured() || Faction == State.Holder; }
+	bool IsDoorLockedTo(int32 Door, EPWFaction Faction) const { return IsSecured() && Faction != State.Holder && !IsDoorHacked(Door); }
+	bool IsDoorHacked(int32 Door) const { return (HackedDoors & (1 << Door)) != 0; }
+
+	/** The door next to this place that the use key would do something at, or -1. Enemies hack it, and the holder locks it again. */
+	int32 FindDoor(const FVector& Location, EPWFaction Faction) const;
+
+	/** Server only. A soldier has held the use key at a door for long enough. */
+	void UseDoor(int32 Door, EPWFaction Faction, const FString& PlayerName);
+
+	/** How long to hold the key at a door. */
+	float GetDoorSeconds(EPWFaction Faction) const { return Faction == State.Holder ? 1.5f : 5.0f; }
+
+	/** For movement and camera checks: leaves out every shield that this side can pass. */
+	static void IgnorePassableShields(const UWorld* World, EPWFaction Faction, FCollisionQueryParams& Params);
+
+	/** How close to the console a soldier must be to use it. */
 	static constexpr double UseRange = 300.0;
-	static constexpr double ContestRange = 2000.0;
+
+protected:
+	/** Call it from the constructor of each kind of place. */
+	void BuildFrom(const FPWLayout& InLayout);
+
+	bool bSpawnsDuringCapture = false;
 
 private:
+	bool IsNearConsole(const FVector& Location, double Range) const;
 	bool IsEnemyOfAttackerNear() const;
+
+	/** Runs a few times a second. Lets the right soldiers through shields, and on the server opens and shuts doors. */
+	void UpdateGates(float Seconds);
+
+	/** Applies everything that can change to what is seen and what is solid. */
 	void UpdateLook();
+
+	void AddLamps();
 
 	UFUNCTION()
 	void OnRep_State() { UpdateLook(); }
 
+	static constexpr float HackedSeconds = 90.0f;
+
+	const FPWLayout* Layout = nullptr;
+
 	UPROPERTY(ReplicatedUsing = OnRep_State)
 	FPWCaptureState State;
+
+	/** One bit for each door. */
+	UPROPERTY(ReplicatedUsing = OnRep_State)
+	uint8 OpenDoors = 0;
+
+	UPROPERTY(ReplicatedUsing = OnRep_State)
+	uint8 HackedDoors = 0;
 
 	UPROPERTY(Replicated)
 	FString DisplayName;
@@ -79,6 +146,10 @@ private:
 
 	EPWFaction StartHolder = EPWFaction::None;
 
+	/** Server only: when each hacked door locks itself again. */
+	TArray<float> HackedSecondsLeft;
+	float SecondsToGates = 0.0f;
+
 	UPROPERTY(VisibleAnywhere, Category = "Worldside")
 	TObjectPtr<UPWBaseEnergyComponent> Energy;
 
@@ -88,14 +159,32 @@ private:
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> Console;
 
+	/** The building: one group of blocks for each EPWPaint. */
 	UPROPERTY()
-	TArray<TObjectPtr<UStaticMeshComponent>> Walls;
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Groups;
+
+	/** Thin coverings of the ground. */
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Paving;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> DoorPanels;
+
+	/** Invisible walls. What is seen of the shields is the bars. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> ShieldWalls;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> ShieldBars;
 
 	/** Shown while the Compact holds the base. */
 	UPROPERTY()
-	TArray<TObjectPtr<UStaticMeshComponent>> SpawnTubes;
+	TObjectPtr<UInstancedStaticMeshComponent> SpawnTubes;
 
 	/** Shown while the Brood holds the base. */
 	UPROPERTY()
-	TArray<TObjectPtr<UStaticMeshComponent>> Nest;
+	TObjectPtr<UInstancedStaticMeshComponent> Nests;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> NestGlow;
 };

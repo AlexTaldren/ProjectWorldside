@@ -14,6 +14,7 @@
 #include "PWBaseEnergyComponent.h"
 #include "PWBattlefield.h"
 #include "PWBlocks.h"
+#include "PWCapturePoint.h"
 #include "PWCharacter.h"
 #include "PWGameMode.h"
 #include "PWHealthComponent.h"
@@ -412,7 +413,8 @@ void APWVehicle::Coast(double Seconds)
 
 bool APWVehicle::Sweep(const FVector& From, const FVector& Move, FHitResult& Hit) const
 {
-	const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWVehicleMove), false, this);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PWVehicleMove), false, this);
+	APWCapturePoint::IgnorePassableShields(GetWorld(), Faction, Params);
 	FCollisionResponseParams Responses(ECR_Block);
 	Responses.CollisionResponse.SetResponse(ECC_Pawn, ECR_Ignore);
 	return GetWorld()->SweepSingleByChannel(Hit, From, From + Move, FQuat::Identity, ECC_Vehicle,
@@ -546,7 +548,8 @@ FVector APWVehicle::GetCameraLocation(const FRotator& View) const
 	const FVector Start = Body->GetComponentLocation() + FVector(0.0, 0.0, CameraHeight);
 	const FVector End = Start - View.Vector() * CameraDistance;
 	FHitResult Wall;
-	const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWVehicleCamera), false, this);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PWVehicleCamera), false, this);
+	APWCapturePoint::IgnorePassableShields(GetWorld(), Faction, Params);
 	return GetWorld()->SweepSingleByChannel(Wall, Start, End, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(20.0f), Params)
 		? Wall.Location : End;
 }
