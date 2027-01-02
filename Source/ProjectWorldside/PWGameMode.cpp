@@ -361,7 +361,7 @@ int32 APWGameMode::GetBotFill() const
 	{
 		Fill = GetWorld()->WorldType == EWorldType::PIE ? 6 : 0;
 	}
-	return FMath::Min(Fill, 32);
+	return FMath::Min(Fill, MaxBotFill);
 }
 
 void APWGameMode::UpdateBots()

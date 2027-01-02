@@ -1,5 +1,6 @@
 #include "PWBotController.h"
 #include "PWCharacter.h"
+#include "PWCost.h"
 #include "PWPlayerState.h"
 
 APWBotController::APWBotController()
@@ -26,7 +27,10 @@ void APWBotController::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	if (APWCharacter* Soldier = GetPawn<APWCharacter>())
 	{
-		Brain.Tick(*Soldier, DeltaSeconds);
+		{
+			const FPWScopedCost Cost(EPWCost::BotBrains);
+			Brain.Tick(*Soldier, DeltaSeconds);
+		}
 		// Unreal turns the body to face the aim only for people.
 		Soldier->FaceRotation(GetControlRotation(), DeltaSeconds);
 	}

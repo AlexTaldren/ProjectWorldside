@@ -63,6 +63,9 @@ private:
 
 	void RestartWar();
 
+	/** Far more than a fair fight needs, for the scale test. */
+	static constexpr int32 MaxBotFill = 500;
+
 	static constexpr float RestartWarSeconds = 15.0f;
 	static constexpr float SwitchFactionSeconds = 5.0f;
 

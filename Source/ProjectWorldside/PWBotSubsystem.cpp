@@ -4,13 +4,17 @@
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "DynamicRHI.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "PWCharacter.h"
 #include "PWPlayerController.h"
 #include "PWWeaponComponent.h"
 #include "ProjectWorldside.h"
+#include "RenderTimer.h"
 
 bool UPWBotSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
@@ -26,6 +30,7 @@ void UPWBotSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Brain.bLovesVehicles = FParse::Param(FCommandLine::Get(), TEXT("PWBotVehicles"));
 	bCapture = Brain.bLovesVehicles || FParse::Param(FCommandLine::Get(), TEXT("PWBotCapture"));
 	bEasy = FParse::Param(FCommandLine::Get(), TEXT("PWBotEasy"));
+	bFrameTimes = FParse::Param(FCommandLine::Get(), TEXT("PWBotFrameTimes"));
 	bPhotos = FParse::Param(FCommandLine::Get(), TEXT("PWBotPhotos"));
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UPWBotSubsystem::Tick));
 	UE_LOG(LogWorldside, Display, TEXT("BOT STARTED"));
@@ -74,6 +79,10 @@ bool UPWBotSubsystem::Tick(float DeltaSeconds)
 
 	SecondsPlaying += DeltaSeconds;
 	++FramesPlaying;
+	if (bFrameTimes)
+	{
+		AddFrameTimes();
+	}
 	SecondsToNextPhoto -= DeltaSeconds;
 	if (bPhotos && Player && SecondsToNextPhoto <= 0.0f)
 	{
@@ -104,6 +113,10 @@ bool UPWBotSubsystem::Tick(float DeltaSeconds)
 
 	if (PlaySeconds > 0.0f && SecondsPlaying >= PlaySeconds)
 	{
+		if (bFrameTimes)
+		{
+			LogFrameTimes();
+		}
 		const double Metres = DistanceMoved / 100.0;
 		Finish(Metres > 2.0, FString::Printf(TEXT("played %.0f seconds, moved %.0f metres and landed %d hits at %.0f frames a second"),
 			SecondsPlaying, Metres, Player ? Player->GetHitsLanded() : 0, FramesPlaying / SecondsPlaying));
@@ -203,6 +216,41 @@ void UPWBotSubsystem::Fight(APWCharacter& Soldier, float DeltaSeconds)
 	{
 		Soldier.AddMovementInput(Soldier.GetActorForwardVector());
 	}
+}
+
+void UPWBotSubsystem::AddFrameTimes()
+{
+	constexpr float SecondsToSkip = 25.0f; // Shaders and the first look at everyone.
+	if (SecondsPlaying > SecondsToSkip)
+	{
+		FrameMs.Add(static_cast<float>(FApp::GetDeltaTime() * 1000.0));
+		GameMs += FPlatformTime::ToMilliseconds(GGameThreadTime);
+		RenderMs += FPlatformTime::ToMilliseconds(GRenderThreadTime);
+		GpuMs += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+	}
+}
+
+void UPWBotSubsystem::LogFrameTimes()
+{
+	if (FrameMs.IsEmpty())
+	{
+		return;
+	}
+	int32 Soldiers = 0;
+	for (TActorIterator<APWCharacter> It(GetGameInstance()->GetWorld()); It; ++It)
+	{
+		++Soldiers;
+	}
+	double Total = 0.0;
+	for (const float Ms : FrameMs)
+	{
+		Total += Ms;
+	}
+	FrameMs.Sort();
+	const double Frames = FrameMs.Num();
+	UE_LOG(LogWorldside, Display, TEXT("DRAW: seen=%d fps=%.0f frame50=%.1f frame95=%.1f frame99=%.1f game=%.1f render=%.1f gpu=%.1f"),
+		Soldiers, Frames * 1000.0 / Total, FrameMs[FrameMs.Num() / 2], FrameMs[FrameMs.Num() * 95 / 100], FrameMs[FrameMs.Num() * 99 / 100],
+		GameMs / Frames, RenderMs / Frames, GpuMs / Frames);
 }
 
 void UPWBotSubsystem::Finish(bool bPassed, const FString& Reason)

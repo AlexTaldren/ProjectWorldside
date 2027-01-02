@@ -20,6 +20,7 @@ class APWPlayerController;
  *   -PWBotVehicles     like -PWBotCapture, but always look for a vehicle to drive, fly or crew
  *   -PWBotEasy         aim badly and fire in short bursts, so that a person has a chance
  *   -PWBotPhotos       take a screenshot every 5 seconds, into Saved/Screenshots
+ *   -PWBotFrameTimes   log how long frames took to draw, leaving out the first 25 seconds
  *   -PWBotTimeout=120  how long to wait for the join before failing
  *
  * It uses the same movement and weapon code as a person, so the server checks it like anyone else.
@@ -42,6 +43,10 @@ private:
 	static APWCharacter* FindNearestTarget(const APWCharacter& Soldier);
 	void Finish(bool bPassed, const FString& Reason);
 
+	/** Where the time of each frame went, for Scripts/ScaleTest.ps1 -Draw. */
+	void AddFrameTimes();
+	void LogFrameTimes();
+
 	FTSTicker::FDelegateHandle TickHandle;
 	TWeakObjectPtr<const APWCharacter> LastSoldier;
 	FVector LastLocation = FVector::ZeroVector;
@@ -57,6 +62,11 @@ private:
 	FRotator AimError = FRotator::ZeroRotator;
 	float SecondsToNextBurst = 0.0f;
 	float SecondsToNextPhoto = 5.0f;
+	TArray<float> FrameMs;
+	double GameMs = 0.0;
+	double RenderMs = 0.0;
+	double GpuMs = 0.0;
+	bool bFrameTimes = false;
 	bool bEasy = false;
 	bool bPhotos = false;
 	bool bCapture = false;

@@ -5,12 +5,14 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "PWCharacter.h"
+#include "PWCost.h"
 #include "PWVehicle.h"
 #include "PWVehicleMath.h"
 
 void UPWHitRewindSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	const FPWScopedCost Cost(EPWCost::History);
 
 	UWorld* World = GetWorld();
 	const double Now = World->GetTimeSeconds();
@@ -31,6 +33,7 @@ TStatId UPWHitRewindSubsystem::GetStatId() const
 
 FPWShotResult UPWHitRewindSubsystem::TraceShot(const AActor& Shooter, const FVector& Origin, const FVector& Direction, double Range, double ShotTime) const
 {
+	const FPWScopedCost Cost(EPWCost::Shots);
 	UWorld* World = GetWorld();
 	FPWShotResult Result;
 	Result.End = Origin + Direction * Range;

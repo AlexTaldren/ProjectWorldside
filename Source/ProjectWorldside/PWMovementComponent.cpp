@@ -1,5 +1,6 @@
 #include "PWMovementComponent.h"
 #include "GameFramework/Character.h"
+#include "PWCost.h"
 
 namespace
 {
@@ -66,6 +67,12 @@ void UPWMovementComponent::SetSpeeds(float Walk, float Sprint)
 {
 	MaxWalkSpeed = Walk;
 	SprintSpeed = Sprint;
+}
+
+void UPWMovementComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	const FPWScopedCost Cost(EPWCost::Walking);
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 }
 
 bool UPWMovementComponent::IsSprinting() const
