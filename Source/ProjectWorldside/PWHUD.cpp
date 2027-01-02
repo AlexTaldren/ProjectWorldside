@@ -20,7 +20,8 @@
 
 namespace
 {
-	const FLinearColor EnergyColor(0.25f, 0.75f, 1.0f);
+	const FLinearColor EnergyFullColor(0.2f, 0.9f, 0.3f);
+	const FLinearColor EnergyLowColor(1.0f, 0.85f, 0.1f);
 	const FLinearColor NoPowerColor(1.0f, 0.1f, 0.05f);
 }
 
@@ -186,15 +187,14 @@ void APWHUD::DrawSupplies(const APWSupplyVehicle& Vehicle, float Scale)
 {
 	DrawAmmo(FString::Printf(TEXT("Energy  %d / %d"), FMath::CeilToInt32(Vehicle.GetCargo()), FMath::RoundToInt32(APWSupplyVehicle::MaxCargo)), Scale);
 	const APWCapturePoint* Base = Vehicle.FindBase();
-	const bool bHome = APWBattlefield::GetHomeAt(Vehicle.GetActorLocation()) == Vehicle.GetFaction();
 	FString Text;
-	if (Vehicle.IsUnloading() && Base)
+	if (Vehicle.IsDeployed() && Base)
 	{
 		Text = FString::Printf(TEXT("Unloading: %s has %d%%    Left mouse: stop"), *Base->GetDisplayName(), FMath::FloorToInt32(Base->GetEnergy()->GetShare() * 100.0f));
 	}
-	else if (bHome && Vehicle.GetCargo() < APWSupplyVehicle::MaxCargo)
+	else if (Vehicle.CanLoad())
 	{
-		Text = TEXT("Filling up");
+		Text = Vehicle.IsDeployed() ? TEXT("Filling up    Left mouse: stop") : TEXT("Stop, then left mouse: fill up");
 	}
 	else if (Vehicle.GetCargo() <= 0.0f)
 	{
@@ -252,7 +252,8 @@ void APWHUD::DrawBases(float Scale)
 			// A strip along the bottom of the box. It turns red when the power is out.
 			const float Strip = 5.0f * Scale;
 			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.7f), X, Y + Height - Strip, Width, Strip);
-			DrawRect(Energy.IsPowered() ? EnergyColor : NoPowerColor, X, Y + Height - Strip, Width * (Energy.IsPowered() ? Energy.GetShare() : 1.0f), Strip);
+			const FLinearColor Level = Energy.GetShare() > 0.5f ? EnergyFullColor : Energy.GetShare() > 0.2f ? EnergyLowColor : NoPowerColor;
+			DrawRect(Energy.IsPowered() ? Level : NoPowerColor, X, Y + Height - Strip, Width * (Energy.IsPowered() ? Energy.GetShare() : 1.0f), Strip);
 			if (!Energy.IsPowered() && State.Attacker == EPWFaction::None)
 			{
 				DrawTextAt(TEXT("no power"), NoPowerColor, X + Width / 2.0f, Y + Height + 12.0f * Scale, 1.2f * Scale);

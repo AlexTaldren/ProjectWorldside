@@ -203,6 +203,9 @@ protected:
 
 	void SetCamera(double Distance, double Height) { CameraDistance = Distance; CameraHeight = Height; }
 
+	/** Server only. Runs once when this vehicle is destroyed, after its riders are dead. */
+	virtual void BlowUp(AController* Shooter) {}
+
 	/** While this is true, the driver's controls do nothing and the vehicle brakes. */
 	virtual bool IsHeldStill() const { return false; }
 

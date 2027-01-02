@@ -131,19 +131,24 @@ void FPWBotBrain::DriveSupplies(APWCharacter& Soldier, APWSupplyVehicle& Vehicle
 		Base = HungryBase.Get();
 	}
 	const bool bHome = APWBattlefield::GetHomeAt(Vehicle.GetActorLocation()) == Soldier.GetFaction();
-	const bool bFull = Vehicle.GetCargo() >= APWSupplyVehicle::MaxCargo;
 	bool bPress = false;
 	bool bGetOut = false;
-	if (Vehicle.IsUnloading() || (bHome && !bFull))
+	const bool bSlow = Vehicle.GetVelocity().SizeSquared2D() < 100.0 * 100.0;
+	if (Vehicle.IsDeployed())
 	{
 		Rider.SetDrive(0.0, 0.0);
+	}
+	else if (Vehicle.CanLoad())
+	{
+		Rider.SetDrive(0.0, 0.0);
+		bPress = bSlow;
 	}
 	else if (Base && Vehicle.GetCargo() > 0.0f)
 	{
 		if (Vehicle.FindBase() == Base)
 		{
 			Rider.SetDrive(0.0, 0.0);
-			bPress = Vehicle.GetVelocity().SizeSquared2D() < 100.0 * 100.0;
+			bPress = bSlow;
 		}
 		else
 		{

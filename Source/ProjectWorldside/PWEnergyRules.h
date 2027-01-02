@@ -20,9 +20,6 @@ struct FPWEnergyState
 	/** After a power failure the base needs this much before anything works again, so that shields don't flicker. */
 	static constexpr float Restart = 100.0f;
 
-	/** A base that has just been taken has at least this much, so that its new owners can hold it until a truck comes. */
-	static constexpr float Reserve = 250.0f;
-
 	static constexpr float SoldierCost = 5.0f;
 	static constexpr float VehicleCost = 50.0f;
 
