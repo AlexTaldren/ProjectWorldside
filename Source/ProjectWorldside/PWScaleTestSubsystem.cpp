@@ -106,6 +106,8 @@ void UPWScaleTestSubsystem::StartMeasuring()
 	MeasureStart = FPlatformTime::Seconds();
 	NextSample = MeasureStart;
 	BytesAtStart = GetBytesSent();
+	GameTimeAtStart = GetWorld()->GetTimeSeconds();
+	NetTimeAtStart = GetWorld()->GetNetDriver()->GetElapsedTime();
 	Work.Reset();
 	AgesNear.Reset();
 	Ages.Reset();
@@ -157,6 +159,12 @@ void UPWScaleTestSubsystem::TickEnded(UWorld* World, ELevelTick TickType, float 
 		return;
 	}
 	const double Now = FPlatformTime::Seconds();
+	if (!bTicked)
+	{
+		// Unreal can go on loading for longer than the settling time after the world starts.
+		bTicked = true;
+		StageStart = Now;
+	}
 	if (!bMeasuring)
 	{
 		AddViewers();
@@ -282,6 +290,9 @@ void UPWScaleTestSubsystem::Report()
 {
 	const double Seconds = FPlatformTime::Seconds() - MeasureStart;
 	const double Frames = FMath::Max(1, Work.Num());
+	// Unreal's clocks fall behind when frames take too long. The ages were read from one of them, so turn them into real time.
+	const double GameSpeed = (GetWorld()->GetTimeSeconds() - GameTimeAtStart) / Seconds;
+	const double NetSpeed = FMath::Max(0.01, (GetWorld()->GetNetDriver()->GetElapsedTime() - NetTimeAtStart) / Seconds);
 	const double BytesEach = Connections.IsEmpty() ? 0.0 : (GetBytesSent() - BytesAtStart) / Connections.Num() / Seconds;
 	int32 Alive = 0;
 	int32 Riding = 0;
@@ -300,13 +311,13 @@ void UPWScaleTestSubsystem::Report()
 	const double Average = Mean(Work);
 	UE_LOG(LogWorldside, Display,
 		TEXT("SCALE: soldiers=%d alive=%d riding=%d viewers=%d hz=%.1f work=%.2f work95=%.2f workmax=%.2f receive=%.2f simulate=%.2f send=%.2f")
-		TEXT(" bots=%.2f walking=%.2f history=%.2f shots=%.2f shotchecks=%.1f kBps=%.1f saturated=%.0f inrange=%.0f missing=%.1f")
+		TEXT(" bots=%.2f walking=%.2f history=%.2f shots=%.2f shotchecks=%.1f gamespeed=%.2f netspeed=%.2f kBps=%.1f saturated=%.0f inrange=%.0f missing=%.1f")
 		TEXT(" agenear50=%.0f agenear95=%.0f age50=%.0f age95=%.0f memoryMB=%.0f"),
 		Stages[Stage], Alive, Riding, Connections.Num(), Work.Num() / Seconds, Average, Middle(Work, 0.95), Middle(Work, 1.0),
 		Receiving * 1000.0 / Frames, Simulating * 1000.0 / Frames, Sending * 1000.0 / Frames,
 		CostMs(EPWCost::BotBrains), CostMs(EPWCost::Walking), CostMs(EPWCost::History), CostMs(EPWCost::Shots),
-		FPWScopedCost::Calls[static_cast<int32>(EPWCost::Shots)] / Frames, BytesEach / 1000.0,
+		FPWScopedCost::Calls[static_cast<int32>(EPWCost::Shots)] / Frames, GameSpeed, NetSpeed, BytesEach / 1000.0,
 		100.0 * SaturatedSamples / FMath::Max<int64>(1, ConnectionSamples), InRange, 100.0 * Missing / SamplesEach,
-		Middle(AgesNear, 0.5), Middle(AgesNear, 0.95), Middle(Ages, 0.5), Middle(Ages, 0.95),
+		Middle(AgesNear, 0.5) / NetSpeed, Middle(AgesNear, 0.95) / NetSpeed, Middle(Ages, 0.5) / NetSpeed, Middle(Ages, 0.95) / NetSpeed,
 		FPlatformMemory::GetStats().UsedPhysical / 1048576.0);
 }

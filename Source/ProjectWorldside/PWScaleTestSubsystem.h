@@ -79,10 +79,13 @@ private:
 	TArray<TObjectPtr<APWScaleViewer>> Viewers;
 
 	bool bMeasuring = false;
+	bool bTicked = false;
 	double StageStart = 0.0;
 	double MeasureStart = 0.0;
 	double NextSample = 0.0;
 	double BytesAtStart = 0.0;
+	double GameTimeAtStart = 0.0;
+	double NetTimeAtStart = 0.0;
 
 	double TickStart = 0.0;
 	double ActorStart = 0.0;
