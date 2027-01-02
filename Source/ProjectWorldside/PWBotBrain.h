@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "PWFaction.h"
 #include "PWRoutes.h"
 
 class AActor;

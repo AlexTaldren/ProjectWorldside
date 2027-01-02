@@ -38,7 +38,7 @@ if ($Vehicles -or $Supply) { $Capture = $true }
 if ($Supply -and $Energy -lt 0) { $Energy = 200 }
 if ($Fight -and $Capture) { throw 'Choose either a fight or -Capture.' }
 $testName = if ($Vehicles) { 'VEHICLE TEST' } elseif ($Supply) { 'SUPPLY TEST' } elseif ($Capture) { 'CAPTURE TEST' } elseif ($Fight) { 'SHOOT TEST' } else { 'JOIN TEST' }
-if ($Seconds -le 0) { $Seconds = if ($Capture) { 150 } elseif ($Fight) { 60 } else { 20 } }
+if ($Seconds -le 0) { $Seconds = if ($Vehicles) { 300 } elseif ($Capture) { 150 } elseif ($Fight) { 60 } else { 20 } }
 if ($Fight -and $Bots -lt 2) { throw 'A fight needs at least 2 bots.' }
 $botOptions = "-PWBot -PWBotSeconds=$Seconds -PWBotTimeout=$TimeoutSeconds"
 if ($Fight) { $botOptions += ' -PWBotFight' }
