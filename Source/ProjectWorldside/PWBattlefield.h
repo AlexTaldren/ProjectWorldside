@@ -15,6 +15,9 @@ struct FPWPlannedBase
 {
 	const TCHAR* Name = TEXT("");
 	bool bMain = false;
+
+	/** Built in the Brood's way. Places are built like the faction whose home they are near. */
+	bool bHive = false;
 	FVector Place = FVector::ZeroVector;
 
 	/** Turned half way round. */

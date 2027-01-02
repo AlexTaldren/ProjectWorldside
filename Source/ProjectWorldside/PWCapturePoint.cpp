@@ -15,6 +15,7 @@
 #include "PWBaseEnergyComponent.h"
 #include "PWBlocks.h"
 #include "PWCharacter.h"
+#include "PWCreep.h"
 #include "PWGameMode.h"
 #include "PWLayout.h"
 #include "PWRiderComponent.h"
@@ -63,6 +64,14 @@ void APWCapturePoint::BuildFrom(const FPWLayout& InLayout)
 	}
 	ShieldBars = PWBlocks::AddGroup(*this, RootComponent, TEXT("ShieldBars"), false);
 	ShieldBars->SetCastShadow(false);
+
+	for (int32 Stage = 0; Stage < PWCreep::Stages && !Layout->bHive; ++Stage)
+	{
+		UInstancedStaticMeshComponent* Patches = PWBlocks::AddGroup(*this, RootComponent, FName(TEXT("Creep"), Stage + 1), false);
+		Patches->SetVisibility(false);
+		Patches->SetCastShadow(false);
+		Creep.Add(Patches);
+	}
 
 	// The spawn machines don't block anything, so that nobody can get stuck where they appear.
 	SpawnTubes = PWBlocks::AddGroup(*this, RootComponent, TEXT("SpawnTubes"), false);
@@ -326,7 +335,8 @@ void APWCapturePoint::UpdateGates(float Seconds)
 		{
 			continue;
 		}
-		if (It->IsAlive() && FMath::Max(FMath::Abs(Local.X), FMath::Abs(Local.Y)) < Layout->HalfSize)
+		const double FromMiddle = Layout->bHive ? Local.Size2D() : FMath::Max(FMath::Abs(Local.X), FMath::Abs(Local.Y));
+		if (It->IsAlive() && FromMiddle < Layout->HalfSize)
 		{
 			++Inside[static_cast<int32>(It->GetFaction())];
 		}
@@ -419,6 +429,8 @@ void APWCapturePoint::Tick(float DeltaSeconds)
 		}
 	}
 
+	UpdateCreep(DeltaSeconds);
+
 	// The flag flashes in the attacker's colour.
 	if (State.Attacker != EPWFaction::None && GetNetMode() != NM_DedicatedServer)
 	{
@@ -489,7 +501,23 @@ void APWCapturePoint::PaintBuilding()
 		FLinearColor(0.38f, 0.2f, 0.06f),
 		FLinearColor(0.2f, 0.11f, 0.08f),
 	};
-	const FLinearColor* Colors = State.Holder == EPWFaction::Brood ? Infested : Clean;
+	// The Brood's own hive is darker and redder. In other hands it has dried out.
+	static const FLinearColor Living[Paints] = {
+		FLinearColor(0.11f, 0.035f, 0.07f),
+		FLinearColor(0.19f, 0.07f, 0.09f),
+		FLinearColor(0.17f, 0.1f, 0.09f),
+		FLinearColor(0.55f, 0.45f, 0.3f), // Bone
+		FLinearColor(0.35f, 0.2f, 0.06f), // Eggs
+	};
+	static const FLinearColor Dried[Paints] = {
+		FLinearColor(0.16f, 0.13f, 0.11f),
+		FLinearColor(0.22f, 0.18f, 0.15f),
+		FLinearColor(0.18f, 0.16f, 0.14f),
+		FLinearColor(0.45f, 0.42f, 0.36f),
+		FLinearColor(0.16f, 0.14f, 0.1f),
+	};
+	const bool bBrood = State.Holder == EPWFaction::Brood;
+	const FLinearColor* Colors = Layout->bHive ? (bBrood ? Living : Dried) : bBrood ? Infested : Clean;
 	for (int32 Paint = 0; Paint < Groups.Num(); ++Paint)
 	{
 		PWBlocks::Paint(Groups[Paint], Colors[Paint]);
@@ -497,10 +525,46 @@ void APWCapturePoint::PaintBuilding()
 	PWBlocks::Paint(Paving, Colors[static_cast<int32>(EPWPaint::Floor)]);
 }
 
+void APWCapturePoint::UpdateCreep(float DeltaSeconds)
+{
+	if (Creep.IsEmpty() || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	constexpr float SecondsForEach = 8.0f;
+	int32 Wanted = 0;
+	if (State.Holder == EPWFaction::Brood)
+	{
+		CreepSeconds += DeltaSeconds;
+		Wanted = FMath::Min(Creep.Num(), 1 + FMath::FloorToInt32(CreepSeconds / SecondsForEach));
+	}
+	if (Wanted == CreepShown)
+	{
+		return;
+	}
+	if (Creep[0]->GetInstanceCount() == 0)
+	{
+		const TArray<TArray<FPWBox>> Patches = PWCreep::Grow(*Layout);
+		for (int32 Stage = 0; Stage < Creep.Num(); ++Stage)
+		{
+			PWBlocks::Fill(Creep[Stage], Patches[Stage]);
+			PWBlocks::Paint(Creep[Stage], Stage % 2 == 0 ? FLinearColor(0.16f, 0.02f, 0.08f) : FLinearColor(0.1f, 0.02f, 0.1f));
+		}
+	}
+	CreepShown = Wanted;
+	for (int32 Stage = 0; Stage < Creep.Num(); ++Stage)
+	{
+		Creep[Stage]->SetVisibility(Stage < CreepShown);
+	}
+}
+
 void APWCapturePoint::UpdateLook()
 {
 	if (!PaintedFor.IsSet() || PaintedFor.GetValue() != State.Holder)
 	{
+		// What had been infested before this player came is overgrown already.
+		constexpr float LongAgo = 1000000.0f;
+		CreepSeconds = PaintedFor.IsSet() ? 0.0f : LongAgo;
 		PaintedFor = State.Holder;
 		PaintBuilding();
 	}

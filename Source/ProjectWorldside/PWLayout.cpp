@@ -529,6 +529,416 @@ namespace
 		return B.Out;
 	}
 
+	/** A shape on a grid of square cells, seen from above. Round and winding things are made from these. */
+	class FCells
+	{
+	public:
+		explicit FCells(double InCell, double InHalf)
+			: Cell(InCell), Half(InHalf), Count(static_cast<int32>(2.0 * InHalf / InCell + 0.5))
+		{
+			for (int32 Index = 0; Index < Count * Count; ++Index)
+			{
+				Cells.Add(0);
+			}
+		}
+
+		/** Sets or clears every cell whose middle is in the shape. */
+		template<typename FInside>
+		void Mark(bool bSet, FInside Inside)
+		{
+			for (int32 Row = 0; Row < Count; ++Row)
+			{
+				for (int32 Column = 0; Column < Count; ++Column)
+				{
+					if (Inside(Middle(Column), Middle(Row)))
+					{
+						Cells[Row * Count + Column] = bSet ? 1 : 0;
+					}
+				}
+			}
+		}
+
+		void Disc(bool bSet, double X, double Y, double Radius)
+		{
+			Mark(bSet, [=](double AtX, double AtY) { return (AtX - X) * (AtX - X) + (AtY - Y) * (AtY - Y) < Radius * Radius; });
+		}
+
+		void Rect(bool bSet, double X0, double Y0, double X1, double Y1)
+		{
+			Mark(bSet, [=](double AtX, double AtY) { return AtX > X0 && AtX < X1 && AtY > Y0 && AtY < Y1; });
+		}
+
+		/** A tunnel with round ends. */
+		void Tunnel(bool bSet, const FVector& From, const FVector& To, double Width)
+		{
+			const FVector Way = To - From;
+			const double Squared = FMath::Max(1.0, Way.X * Way.X + Way.Y * Way.Y);
+			Mark(bSet, [=](double AtX, double AtY)
+			{
+				const double Share = FMath::Min(1.0, FMath::Max(0.0, ((AtX - From.X) * Way.X + (AtY - From.Y) * Way.Y) / Squared));
+				const double AwayX = AtX - From.X - Way.X * Share;
+				const double AwayY = AtY - From.Y - Way.Y * Share;
+				return AwayX * AwayX + AwayY * AwayY < Width * Width / 4.0;
+			});
+		}
+
+		/** Turns the shape into as few boxes as it easily can, all with the same bottom and top. */
+		void Build(FBuilder& B, double Bottom, double Top, EPWPaint Paint, bool bSolid = true) const
+		{
+			TArray<uint8> Left = Cells;
+			for (int32 Row = 0; Row < Count; ++Row)
+			{
+				for (int32 Column = 0; Column < Count; ++Column)
+				{
+					if (!Left[Row * Count + Column])
+					{
+						continue;
+					}
+					// As wide as it goes and then as long, or the other way round, whichever covers more.
+					int32 EndColumn = Column;
+					int32 EndRow = Row;
+					Grow(Left, Column, Row, EndColumn, EndRow, true);
+					int32 OtherColumn = Column;
+					int32 OtherRow = Row;
+					Grow(Left, Column, Row, OtherColumn, OtherRow, false);
+					if ((OtherColumn - Column) * (OtherRow - Row) > (EndColumn - Column) * (EndRow - Row))
+					{
+						EndColumn = OtherColumn;
+						EndRow = OtherRow;
+					}
+					for (int32 AtRow = Row; AtRow < EndRow; ++AtRow)
+					{
+						for (int32 At = Column; At < EndColumn; ++At)
+						{
+							Left[AtRow * Count + At] = 0;
+						}
+					}
+					B.Box(FVector(Column * Cell - Half, Row * Cell - Half, Bottom), FVector(EndColumn * Cell - Half, EndRow * Cell - Half, Top), Paint, bSolid);
+				}
+			}
+		}
+
+	private:
+		/** The largest full rectangle with this corner that grows along one axis first. */
+		void Grow(const TArray<uint8>& Left, int32 Column, int32 Row, int32& EndColumn, int32& EndRow, bool bColumnsFirst) const
+		{
+			const auto IsFull = [&](int32 FromColumn, int32 ToColumn, int32 FromRow, int32 ToRow)
+			{
+				for (int32 AtRow = FromRow; AtRow < ToRow; ++AtRow)
+				{
+					for (int32 At = FromColumn; At < ToColumn; ++At)
+					{
+						if (!Left[AtRow * Count + At])
+						{
+							return false;
+						}
+					}
+				}
+				return true;
+			};
+			EndColumn = Column + 1;
+			EndRow = Row + 1;
+			for (const bool bColumns : { bColumnsFirst, !bColumnsFirst })
+			{
+				if (bColumns)
+				{
+					while (EndColumn < Count && IsFull(EndColumn, EndColumn + 1, Row, EndRow))
+					{
+						++EndColumn;
+					}
+				}
+				else
+				{
+					while (EndRow < Count && IsFull(Column, EndColumn, EndRow, EndRow + 1))
+					{
+						++EndRow;
+					}
+				}
+			}
+		}
+
+		double Middle(int32 Index) const { return (Index + 0.5) * Cell - Half; }
+
+		double Cell;
+		double Half;
+		int32 Count;
+		TArray<uint8> Cells;
+	};
+
+	/** A point at this angle (0 is east, 90 is north) and distance from the middle. */
+	FVector PointAround(double Degrees, double Radius)
+	{
+		const double Angle = FMath::DegreesToRadians(Degrees);
+		return FVector(Radius * FMath::Cos(Angle), Radius * FMath::Sin(Angle), 0.0);
+	}
+
+	/** The middle of the winding tunnel through the mound of a hive. */
+	FVector AlongTunnel(double Degrees)
+	{
+		return PointAround(Degrees, 3500.0 + 260.0 * FMath::Cos(FMath::DegreesToRadians((Degrees - 90.0) * 7.0)));
+	}
+
+	/**
+	 * The round mound of a hive, 92 metres across. A winding tunnel leads through it from door to door, with egg chambers beside it to
+	 * take cover in. Two gates for vehicles cut through the mound on the south side, away from the door of the main building.
+	 */
+	void AddMound(FBuilder& B)
+	{
+		constexpr double Cell = 100.0;
+		constexpr double Radius = 4600.0;
+		constexpr double CourtRadius = 2600.0;
+		constexpr double GateSouth = FPWLayout::HiveGate - 600.0;
+		constexpr double GateNorth = FPWLayout::HiveGate + 600.0;
+		constexpr double TunnelWidth = 420.0;
+		constexpr double SideDoor = 1100.0;
+		const auto Mirrored = [](const FVector& Place, double Side) { return FVector(Place.X * Side, Place.Y, Place.Z); };
+
+		FCells Mound(Cell, Radius);
+		Mound.Disc(true, 0, 0, Radius);
+		Mound.Disc(false, 0, 0, CourtRadius);
+		Mound.Rect(false, -Radius, GateSouth, Radius, GateNorth);
+		FCells Roof = Mound;
+
+		// The tunnel: a long part in the north and a short one in the south, with the gates between them.
+		constexpr double Step = 2.0;
+		const double Parts[2][2] = { { -14.0, 194.0 }, { 246.0, 294.0 } };
+		for (const auto& Part : Parts)
+		{
+			for (double Angle = Part[0]; Angle < Part[1]; Angle += Step)
+			{
+				Mound.Tunnel(false, AlongTunnel(Angle), AlongTunnel(Angle + Step), TunnelWidth);
+			}
+			int32 Number = 0;
+			for (double Angle = Part[0]; Angle <= Part[1]; Angle += 8.0)
+			{
+				B.Stop(AlongTunnel(Angle));
+				if (Number++ % 2 == 0)
+				{
+					B.Out.Lamps.Add(AlongTunnel(Angle) + FVector(0, 0, 300));
+				}
+			}
+		}
+
+		for (const double Side : { -1.0, 1.0 })
+		{
+			// Egg chambers, in turn on the outside and the inside of the tunnel.
+			struct FChamber { double Angle; double Distance; };
+			for (const FChamber& Chamber : { FChamber{ 72, 4130 }, FChamber{ 53, 3050 }, FChamber{ 38, 4130 }, FChamber{ 2, 4130 }, FChamber{ -8, 3050 }, FChamber{ -77, 4130 } })
+			{
+				const FVector Place = Mirrored(PointAround(Chamber.Angle, Chamber.Distance), Side);
+				Mound.Disc(false, Place.X, Place.Y, 270.0);
+				Mound.Tunnel(false, Place, Mirrored(AlongTunnel(Chamber.Angle), Side), 320.0);
+				// At the back, seen from the tunnel.
+				B.Crate(Place.X + ((Place.X > 0.0) == (Chamber.Distance > 3500.0) ? 130.0 : -130.0), Place.Y, 0, 90, 90, 100);
+				B.Stop(Place);
+				B.Stop(Mirrored(AlongTunnel(Chamber.Angle), Side));
+			}
+			// The ways out to the courtyard.
+			for (const double Angle : { 64.0, 14.0, -74.0 })
+			{
+				const FVector Inside = Mirrored(AlongTunnel(Angle), Side);
+				const FVector Outside = Mirrored(PointAround(Angle, CourtRadius - 150.0), Side);
+				Mound.Tunnel(false, Inside, Outside, 320.0);
+				B.Stop(Inside);
+				B.Stop(Outside);
+			}
+
+			// A door in the side of the mound.
+			const double TunnelX = AlongTunnel(18.0).X;
+			Mound.Rect(false, FMath::Min(Side * TunnelX, Side * Radius), SideDoor - 100.0, FMath::Max(Side * TunnelX, Side * Radius), SideDoor + 100.0);
+			B.Box(FVector(Side * 4190, SideDoor - 100.0, DoorHeight), FVector(Side * 4310, SideDoor + 100.0, Ceiling), EPWPaint::Trim);
+			B.Out.Doors.Add(FBuilder::Panel(
+				FVector(FMath::Min(Side * 4235, Side * 4265), SideDoor - 100.0, 0), FVector(FMath::Max(Side * 4235, Side * 4265), SideDoor + 100.0, DoorHeight)));
+			B.Stop(FVector(Side * TunnelX, SideDoor, 0));
+			B.Stop(FVector(Side * 3950, SideDoor, 0));
+			B.Stop(FVector(Side * 5000, SideDoor, 0), true);
+
+			// A door at each end.
+			const double EndInside = Side > 0.0 ? AlongTunnel(90.0).Y : AlongTunnel(270.0).Y;
+			Mound.Rect(false, -100, FMath::Min(EndInside, Side * Radius), 100, FMath::Max(EndInside, Side * Radius));
+			B.Box(FVector(-100, Side * 4290, DoorHeight), FVector(100, Side * 4410, Ceiling), EPWPaint::Trim);
+			B.Out.Doors.Add(FBuilder::Panel(FVector(-100, FMath::Min(Side * 4335, Side * 4365), 0), FVector(100, FMath::Max(Side * 4335, Side * 4365), DoorHeight)));
+			B.Stop(FVector(0, EndInside, 0));
+			B.Stop(FVector(0, Side * 5000, 0), true);
+
+			// A gate: bones on both sides of a membrane, and one across the top.
+			constexpr double GateX = 3450.0;
+			B.Out.Shields.Add(FBuilder::Panel(FVector(Side * GateX - 10, GateSouth, 0), FVector(Side * GateX + 10, GateNorth, 650)));
+			B.Box(FVector(Side * 3340, GateSouth - 190, 0), FVector(Side * 3560, GateSouth + 10, 850), EPWPaint::Trim);
+			B.Box(FVector(Side * 3340, GateNorth - 10, 0), FVector(Side * 3560, GateNorth + 190, 850), EPWPaint::Trim);
+			B.Box(FVector(Side * 3340, GateSouth, 650), FVector(Side * 3560, GateNorth, 850), EPWPaint::Trim);
+			B.Stop(FVector(Side * 5500, FPWLayout::HiveGate, 0), true, true);
+			B.Stop(FVector(Side * 5500, 0, 0), true, true);
+			B.Stop(FVector(Side * 5500, 5500, 0), true, true);
+			B.Stop(FVector(Side * 5500, -5500, 0), true, true);
+
+			// The courtyard.
+			B.Stop(FVector(Side * 3000, FPWLayout::HiveGate, 0), false, true);
+			B.Stop(FVector(Side * 1900, -1800, 0), false, true);
+			B.Stop(FVector(Side * 1900, 300, 0), false, true);
+			B.Stop(FVector(Side * 1550, 1300, 0), false, true);
+			B.Crate(Side * 1900, 1500, 0, 200, 200, 160);
+			B.Crate(Side * 900, 2200, 0, 260, 90, 110);
+			B.Crate(Side * 2330, -700, 0, 90, 260, 110);
+		}
+		B.Stop(FVector(0, 1950, 0), false, true);
+		B.Stop(FVector(0, -1950, 0), false, true);
+
+		Mound.Build(B, 0, Ceiling, EPWPaint::Wall);
+		// The top is a little higher in the middle of the ring than at its edges.
+		Roof.Build(B, Ceiling, 550, EPWPaint::Wall);
+		FCells Ridge = Roof;
+		Ridge.Disc(false, 0, 0, 3100);
+		Ridge.Mark(false, [](double X, double Y) { return X * X + Y * Y > 4100.0 * 4100.0; });
+		Ridge.Rect(false, -Radius, GateSouth - 200.0, Radius, GateNorth + 200.0);
+		Ridge.Build(B, 550, 700, EPWPaint::Partition);
+
+		FCells Paving(Cell, Radius);
+		Paving.Disc(true, 0, 0, 4450);
+		Paving.Rect(false, -1300, -1300, 1300, 1300);
+		Paving.Build(B, 0, 3, EPWPaint::Floor, false);
+	}
+
+	/**
+	 * The heart of a hive: a round building in the middle of the courtyard with one door, facing north. An open pit leads down to the
+	 * spawn rooms, two ramps lead up, and the control room looks down into the pit.
+	 */
+	void AddHeart(FBuilder& B)
+	{
+		constexpr double Cell = 50.0;
+		constexpr double Half = 1300.0;
+		constexpr double Outer = 1230.0;
+		constexpr double Inner = 1080.0;
+		constexpr double Down = -FPWLayout::FloorHeight;
+		constexpr double Up = FPWLayout::FloorHeight;
+		B.Out.bBasement = true;
+		B.Out.Basement = FBuilder::Panel(FVector(-Half, -Half, 0), FVector(Half, Half, 0));
+
+		// The round wall. The front has the door and a wide window above it, with a narrower window on each side.
+		FCells Shell(Cell, Half);
+		Shell.Disc(true, 0, 0, Outer);
+		Shell.Disc(false, 0, 0, Inner);
+		const auto IsFront = [](double X, double Y) { return Y > 0.0 && FMath::Abs(X) < 300.0; };
+		const auto IsWindow = [](double X, double Y) { return Y > 0.0 && FMath::Abs(X) > 450.0 && FMath::Abs(X) < 650.0; };
+		FCells Front = Shell;
+		Front.Mark(false, [&](double X, double Y) { return !IsFront(X, Y); });
+		FCells Windows = Shell;
+		Windows.Mark(false, [&](double X, double Y) { return !IsWindow(X, Y); });
+		Shell.Mark(false, [&](double X, double Y) { return IsFront(X, Y) || IsWindow(X, Y); });
+		Shell.Build(B, 0, 2 * Up, EPWPaint::Wall);
+		Front.Build(B, DoorHeight, Up + 110, EPWPaint::Wall);
+		Front.Build(B, Up + 200, 2 * Up, EPWPaint::Wall);
+		Windows.Build(B, 0, Up + 110, EPWPaint::Wall);
+		Windows.Build(B, Up + 200, 2 * Up, EPWPaint::Wall);
+		B.Out.Doors.Add(FBuilder::Panel(FVector(-300, 1115, 0), FVector(300, 1145, DoorHeight)));
+		for (const double Side : { -1.0, 1.0 })
+		{
+			// Teeth beside the door.
+			B.Box(FVector(Side * 320, 1150, 0), FVector(Side * 420, 1330, DoorHeight + 50), EPWPaint::Trim);
+		}
+
+		// A dome of three steps.
+		const double Steps[3][2] = { { Outer, 2 * Up + 60 }, { 900, 2 * Up + 220 }, { 500, 2 * Up + 360 } };
+		double Foot = 2 * Up;
+		for (const auto& Step : Steps)
+		{
+			FCells Dome(100.0, Half);
+			Dome.Disc(true, 0, 0, Step[0]);
+			Dome.Build(B, Foot, Step[1], EPWPaint::Partition);
+			Foot = Step[1];
+		}
+
+		// The floors, with the pit, and above it the well that the control room looks down.
+		FCells Ground(Cell, Half);
+		Ground.Rect(true, -Half, -Half, Half, Half);
+		Ground.Rect(false, -300, -450, 300, 100);
+		Ground.Build(B, -Slab, 0, EPWPaint::Floor);
+		FCells Above(Cell, Half);
+		Above.Disc(true, 0, 0, Inner + Cell);
+		Above.Rect(false, -250, -450, 250, 100);
+		Above.Rect(false, 650, -550, 900, 0);
+		Above.Rect(false, -900, -550, -650, 0);
+		Above.Build(B, Up - Slab, Up, EPWPaint::Floor);
+
+		// The basement: a landing at the foot of the pit, and four chambers.
+		FCells Earth(Cell, Half);
+		Earth.Rect(true, -Half, -Half, Half, Half);
+		Earth.Rect(false, -300, -700, 300, 100);
+		Earth.Disc(false, 0, -750, 350);
+		for (const double Side : { -1.0, 1.0 })
+		{
+			for (const double Y : { -750.0, 550.0 })
+			{
+				Earth.Disc(false, Side * 820, Y, 400);
+				for (const double X : { 680.0, 960.0 })
+				{
+					B.Spawn(Side * X, Y - 110, Down, Side > 0.0 ? 180.0 : 0.0);
+					B.Spawn(Side * X, Y + 110, Down, Side > 0.0 ? 180.0 : 0.0);
+				}
+				B.Out.SpawnMachines.Add(FVector(Side * 1140, Y, Down));
+				B.Out.Lamps.Add(FVector(Side * 820, Y, Down + 300));
+				B.Stop(FVector(Side * 820, Y, Down));
+			}
+			Earth.Tunnel(false, FVector(0, -750, 0), FVector(Side * 820, -750, 0), 300);
+			Earth.Tunnel(false, FVector(Side * 820, -750, 0), FVector(Side * 820, 550, 0), 300);
+			B.Stop(FVector(Side * 820, -100, Down));
+		}
+		// A back way between the two upper chambers, so that nobody is locked in from one side.
+		Earth.Tunnel(false, FVector(-820, 550, 0), FVector(820, 550, 0), 250);
+		B.Stop(FVector(0, 550, Down));
+		B.Stop(FVector(0, -780, Down));
+		B.Out.Lamps.Add(FVector(0, -750, Down + 300));
+		B.Out.Lamps.Add(FVector(0, 550, Down + 300));
+		Earth.Build(B, Down, -Slab, EPWPaint::Wall);
+		B.Box(FVector(-Half, -Half, Down - Slab), FVector(Half, Half, Down), EPWPaint::Floor);
+
+		// The pit, and the hall around it.
+		B.Stairs(FVector(0, -460, Down), FVector(0, 560, 0), 600);
+		B.Stop(FVector(0, 1600, 0));
+		B.Stop(FVector(0, 950, 0));
+		B.Stop(FVector(0, 450, 0));
+		for (const double Side : { -1.0, 1.0 })
+		{
+			B.Stop(FVector(Side * 480, 450, 0));
+			B.Stop(FVector(Side * 480, -200, 0));
+			B.Stop(FVector(Side * 480, -700, 0));
+			B.Stop(FVector(Side * 775, 300, 0));
+			B.Crate(Side * 450, 750, 0, 150, 150, 110);
+			B.Stairs(FVector(Side * 775, 0, 0), FVector(0, -560, 0), 250);
+			B.Out.Lamps.Add(FVector(Side * 600, 500, 300));
+			B.Out.Lamps.Add(FVector(Side * 480, -500, 300));
+
+			// Upstairs. A thick rib hides the ramps from the console.
+			B.Box(FVector(Side * 600, -550, Up), FVector(Side * 650, 0, Up + Ceiling), EPWPaint::Trim);
+			B.Crate(Side * 400, 150, Up, 200, 60, 110);
+			B.Crate(Side * 420, 700, Up, 120, 120, 110);
+			B.Stop(FVector(Side * 420, -640, Up));
+			B.Stop(FVector(Side * 420, -200, Up));
+			B.Stop(FVector(Side * 420, 0, Up));
+			B.Stop(FVector(Side * 200, 220, Up));
+			B.Stop(FVector(Side * 600, 320, Up));
+			B.Out.Lamps.Add(FVector(Side * 450, 450, Up + 300));
+			B.Out.Lamps.Add(FVector(Side * 450, -650, Up + 300));
+		}
+		B.Stop(FVector(0, 300, Up));
+		B.Stop(FVector(0, -700, 0));
+		B.Out.Console = FVector(0, 480, Up);
+	}
+
+	FPWLayout BuildHive()
+	{
+		FBuilder B;
+		B.Out.HalfSize = 4600.0;
+		B.Out.bHive = true;
+		B.Out.GateOffset = FPWLayout::HiveGate;
+		AddMound(B);
+		AddHeart(B);
+		B.Out.VehiclePad = FVector(1900, 300, 0);
+		B.Out.TruckSpot = FVector(-1900, 300, 0);
+		B.Out.TruckSpotHalfSize = FVector2D(550, 600);
+		return B.Out;
+	}
+
 	/** Cuts the part of a line that is over a box, seen from above. Returns false if none is. */
 	bool ClipAbove(const FPWBox& Box, double Grow, const FVector& From, const FVector& To, double& Enter, double& Leave)
 	{
@@ -627,6 +1037,12 @@ int32 FPWLayout::FindCrossed(const TArray<FPWBox>& Panels, const FVector& From, 
 const FPWLayout& FPWLayout::GetMainBase()
 {
 	static const FPWLayout Layout = BuildMainBase();
+	return Layout;
+}
+
+const FPWLayout& FPWLayout::GetHive()
+{
+	static const FPWLayout Layout = BuildHive();
 	return Layout;
 }
 

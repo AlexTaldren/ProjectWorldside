@@ -129,6 +129,9 @@ private:
 	/** The layout stays when a place is taken, but the building gets the look of whoever holds it. */
 	void PaintBuilding();
 
+	/** The Brood's creep on a building that isn't a hive. It spreads while people watch, and is complete for those who join later. */
+	void UpdateCreep(float DeltaSeconds);
+
 	void AddLamps();
 
 	UFUNCTION()
@@ -176,6 +179,10 @@ private:
 	/** Whose look the building has now. */
 	TOptional<EPWFaction> PaintedFor;
 
+	/** Only where there is a screen: how many seconds the creep has been growing, and how many of its stages are seen. */
+	float CreepSeconds = 0.0f;
+	int32 CreepShown = 0;
+
 	UPROPERTY(VisibleAnywhere, Category = "Worldside")
 	TObjectPtr<UPWBaseEnergyComponent> Energy;
 
@@ -192,6 +199,10 @@ private:
 	/** Thin coverings of the ground. */
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> Paving;
+
+	/** One for each stage of the creep. They are filled the first time the Brood takes the place. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Creep;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> DoorPanels;
