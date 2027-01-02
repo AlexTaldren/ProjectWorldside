@@ -23,6 +23,8 @@ APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 	constexpr double WalkToEmpty = 9000.0;
 	constexpr double WalkToCrewed = 2500.0;
 	constexpr double SlowEnough = 300.0;
+	// Soldiers start at a gate base, a little further than that from the supply vehicles. For a test, walk all the way.
+	const double WalkToFree = bLovesSupplies ? TNumericLimits<double>::Max() : WalkToEmpty;
 	APWVehicle* Best = nullptr;
 	double BestDistance = TNumericLimits<double>::Max();
 	constexpr float Hungry = 0.6f;
@@ -46,7 +48,7 @@ APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 			// Anyone close by helps out a driver who has stopped, which is how a person gets a gunner.
 			bWorthIt = Distance < WalkToCrewed && bOnGround && It->GetVelocity().SizeSquared() < SlowEnough * SlowEnough;
 		}
-		else if (bWantsVehicle && Distance < WalkToEmpty)
+		else if (bWantsVehicle && Distance < WalkToFree)
 		{
 			// Leave one of each kind for people, unless this is a test.
 			bWorthIt = bLovesVehicles || bLovesSupplies;
@@ -307,7 +309,7 @@ void FPWBotBrain::FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AAct
 	const FPWGunRules& Rules = Vehicle.GetGun(Seat).Rules;
 	const FVector Pivot = Vehicle.GetGunPivot(Seat);
 	// With nobody to shoot at, heavy guns wear down the energy of an enemy base.
-	FVector BasePart;
+	FVector BasePart = FVector::ZeroVector;
 	const bool bAtBase = !Enemy && FindBasePart(Soldier, Vehicle, Pivot, Rules, BasePart);
 	if (!Enemy && !bAtBase)
 	{

@@ -71,6 +71,10 @@ void APWSupplyVehicle::PackUp()
 		UE_LOG(LogWorldside, Display, TEXT("BASE SUPPLIED: a %s of %s brought %.0f energy to %s"),
 			*GetDisplayName(), PWFaction::Name(GetFaction()), Unloaded, *UnloadedInto);
 	}
+	else
+	{
+		UE_LOG(LogWorldside, Display, TEXT("SUPPLIES LOADED: a %s of %s packed up with %.0f energy"), *GetDisplayName(), PWFaction::Name(GetFaction()), Cargo);
+	}
 	ForceNetUpdate();
 }
 
