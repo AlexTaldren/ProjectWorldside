@@ -135,12 +135,12 @@ void UPWBotSubsystem::Tour(APWPlayerController& Player, float DeltaSeconds)
 		{ 0, FVector(-3600, 4250, 170), FRotator(0, 0, 0) },        // The outer corridor
 		{ 0, FVector(-1200, 3900, 170), FRotator(0, 180, 0) },      // A room between the corridors
 		{ 0, FVector(-1800, 2600, 170), FRotator(0, -45, 0) },      // The courtyard and the main door
-		{ 0, FVector(-1100, 50, 170), FRotator(0, -35, 0) },        // The entrance hall
+		{ 0, FVector(-1200, -450, 170), FRotator(0, 20, 0) },       // The entrance hall
 		{ 0, FVector(-1125, -500, 170), FRotator(10, -90, 0) },     // The stairs up
-		{ 0, FVector(-800, -1300, 570), FRotator(0, 50, 0) },       // The control room
+		{ 0, FVector(-900, 80, 570), FRotator(-5, -42, 0) },        // The control room
 		{ 0, FVector(-300, -850, -230), FRotator(0, 0, 0) },        // The basement
-		{ 0, FVector(600, -1700, -230), FRotator(0, 60, 0) },       // A spawn room
-		{ 6, FVector(600, -1700, -230), FRotator(0, 60, 0) },       // The same, held by the Brood
+		{ 0, FVector(700, -560, -230), FRotator(0, -65, 0) },       // A spawn room
+		{ 6, FVector(700, -560, -230), FRotator(0, -65, 0) },       // The same, held by the Brood
 		{ 1, FVector(-1500, -2600, 500), FRotator(3, 58, 0) },      // A tower
 		{ 1, FVector(-500, -525, 170), FRotator(5, 0, 0) },         // Its ground floor
 		{ 1, FVector(525, -560, 170), FRotator(12, 90, 0) },        // Its stairs

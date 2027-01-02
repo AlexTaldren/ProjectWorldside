@@ -181,9 +181,11 @@ void APWCapturePoint::AddLamps()
 		Lamp->SetupAttachment(RootComponent);
 		Lamp->SetRelativeLocation(Place);
 		Lamp->SetCastShadows(false);
-		Lamp->SetIntensityUnits(ELightUnits::Candelas);
-		Lamp->SetIntensity(12.0f);
-		Lamp->SetAttenuationRadius(900.0f);
+		// Fades evenly instead of with the square of the distance. That way the ceiling right above isn't burnt out, and the corners aren't black.
+		Lamp->SetUseInverseSquaredFalloff(false);
+		Lamp->SetLightFalloffExponent(2.0f);
+		Lamp->SetIntensity(2.5f);
+		Lamp->SetAttenuationRadius(1100.0f);
 		Lamp->SetLightColor(FLinearColor(1.0f, 0.9f, 0.75f));
 		Lamp->MaxDrawDistance = 5000.0f;
 		Lamp->MaxDistanceFadeRange = 1000.0f;

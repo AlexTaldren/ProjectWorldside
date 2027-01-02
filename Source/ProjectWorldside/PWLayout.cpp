@@ -26,6 +26,11 @@ namespace
 			FPWBox New;
 			New.Min = FVector(FMath::Min(A.X, B.X), FMath::Min(A.Y, B.Y), FMath::Min(A.Z, B.Z));
 			New.Max = FVector(FMath::Max(A.X, B.X), FMath::Max(A.Y, B.Y), FMath::Max(A.Z, B.Z));
+			const FVector Size = New.GetSize();
+			if (Size.GetMin() < 1.0)
+			{
+				return; // What is left of a floor next to a hole at its edge.
+			}
 			New.Paint = Paint;
 			New.bSolid = bSolid;
 			Out.Blocks.Add(New);
@@ -151,7 +156,8 @@ namespace
 		{
 			B.WallY(FMath::Min(Y(3740), Y(4060)), FMath::Max(Y(3740), Y(4060)), X, 40, 0, Ceiling, EPWPaint::Partition, { { Y(3900), 160 } });
 		}
-		B.Box(FVector(-4500, Y(3400), Ceiling), FVector(4500, Y(4500), FPWLayout::FloorHeight), EPWPaint::Floor);
+		// A little inside the faces of the walls, so that two colours never share one plane and flicker.
+		B.Box(FVector(-4490, Y(3410), Ceiling), FVector(4490, Y(4490), FPWLayout::FloorHeight), EPWPaint::Floor);
 
 		// Ribs that stick out of the corridor walls. The space between two of them is an alcove to take cover in.
 		for (const double Half : { -1.0, 1.0 })
@@ -238,7 +244,7 @@ namespace
 		// The slit lets defenders shoot into the vehicle entrance.
 		WallX(3440, 4400, Y(620), 550, EPWPaint::Wall, { { X(4170), 200, 110, 190 } });
 		WallX(3440, 3880, Y(2000), Ceiling, EPWPaint::Partition, { { X(3660), 160 } });
-		B.Box(FVector(X(3400), Y(600), Ceiling), FVector(X(4500), Y(3400), FPWLayout::FloorHeight), EPWPaint::Floor);
+		B.Box(FVector(X(3410), Y(610), Ceiling), FVector(X(4490), Y(3415), FPWLayout::FloorHeight), EPWPaint::Floor);
 
 		B.Box(FVector(X(4250), Y(1470), 0), FVector(X(4400), Y(1530), Ceiling), EPWPaint::Trim);
 		B.Box(FVector(X(4250), Y(2970), 0), FVector(X(4400), Y(3030), Ceiling), EPWPaint::Trim);
@@ -367,10 +373,10 @@ namespace
 	{
 		FBuilder B;
 		B.Out.HalfSize = 4600.0;
-		B.Box(FVector(-4500, -4500, 0), FVector(4500, -2000, 3), EPWPaint::Floor, false);
-		B.Box(FVector(-4500, 200, 0), FVector(4500, 4500, 3), EPWPaint::Floor, false);
-		B.Box(FVector(-4500, -2000, 0), FVector(-1300, 200, 3), EPWPaint::Floor, false);
-		B.Box(FVector(1300, -2000, 0), FVector(4500, 200, 3), EPWPaint::Floor, false);
+		B.Box(FVector(-4490, -4490, 0), FVector(4490, -2000, 3), EPWPaint::Floor, false);
+		B.Box(FVector(-4490, 200, 0), FVector(4490, 4490, 3), EPWPaint::Floor, false);
+		B.Box(FVector(-4490, -2000, 0), FVector(-1300, 200, 3), EPWPaint::Floor, false);
+		B.Box(FVector(1300, -2000, 0), FVector(4490, 200, 3), EPWPaint::Floor, false);
 		for (const double Side : { -1.0, 1.0 })
 		{
 			AddWing(B, Side);
@@ -380,7 +386,7 @@ namespace
 			// A vehicle entrance, 12 metres wide and 6.5 high.
 			for (const double Post : { -1.0, 1.0 })
 			{
-				B.Box(FVector(Side * 4400, Post * 600, 0), FVector(Side * 4600, Post * 800, 850), EPWPaint::Trim);
+				B.Box(FVector(Side * 4390, Post * 590, 0), FVector(Side * 4600, Post * 800, 850), EPWPaint::Trim);
 			}
 			B.Box(FVector(Side * 4400, -600, 650), FVector(Side * 4600, 600, 850), EPWPaint::Trim);
 			B.Out.Shields.Add(FBuilder::Panel(FVector(Side * 4500 - 10, -600, 0), FVector(Side * 4500 + 10, 600, 650)));
@@ -421,6 +427,7 @@ namespace
 		const FPWBox Area = FBuilder::Panel(FVector(-650, -650, 0), FVector(650, 650, 0));
 		const auto Hole = [](double X0, double X1, double Y0, double Y1) { return FBuilder::Panel(FVector(X0, Y0, 0), FVector(X1, Y1, 0)); };
 		B.Box(FVector(-650, -650, 0), FVector(650, 650, 3), EPWPaint::Floor, false);
+		B.Box(FVector(-120, -690, 0), FVector(120, -650, 3), EPWPaint::Floor, false);
 		for (int32 Level = 0; Level < 4; ++Level)
 		{
 			const double Foot = Up * Level;
@@ -434,8 +441,12 @@ namespace
 			B.WallX(-700, 700, 675, 50, Foot, Height, EPWPaint::Wall, Slit);
 			B.WallY(-650, 650, -675, 50, Foot, Height, EPWPaint::Wall, Slit);
 			B.WallY(-650, 650, 675, 50, Foot, Height, EPWPaint::Wall, Slit);
-			B.Out.Lamps.Add(FVector(500, -500, Foot + 300));
-			B.Out.Lamps.Add(FVector(-500, 500, Foot + 300));
+			for (const double X : { -525.0, 525.0 })
+			{
+				B.Out.Lamps.Add(FVector(X, -525, Foot + 300));
+				B.Out.Lamps.Add(FVector(X, 525, Foot + 300));
+			}
+			B.Out.Lamps.Add(FVector(0, 0, Foot + 300));
 		}
 		B.Floor(Area, Up, { Hole(400, 650, -280, 200) });
 		B.Floor(Area, Up * 2, { Hole(-200, 280, 400, 650) });
