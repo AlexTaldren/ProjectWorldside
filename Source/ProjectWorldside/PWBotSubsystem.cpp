@@ -3,6 +3,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
+#include "Camera/CameraActor.h"
 #include "EngineUtils.h"
 #include "DynamicRHI.h"
 #include "HAL/PlatformMisc.h"
@@ -10,6 +11,7 @@
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "PWBattlefield.h"
 #include "PWCharacter.h"
 #include "PWPlayerController.h"
 #include "PWWeaponComponent.h"
@@ -33,6 +35,7 @@ void UPWBotSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	bEasy = FParse::Param(FCommandLine::Get(), TEXT("PWBotEasy"));
 	bFrameTimes = FParse::Param(FCommandLine::Get(), TEXT("PWBotFrameTimes"));
 	bPhotos = FParse::Param(FCommandLine::Get(), TEXT("PWBotPhotos"));
+	bTour = FParse::Param(FCommandLine::Get(), TEXT("PWBotTour"));
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UPWBotSubsystem::Tick));
 	UE_LOG(LogWorldside, Display, TEXT("BOT STARTED"));
 }
@@ -85,10 +88,14 @@ bool UPWBotSubsystem::Tick(float DeltaSeconds)
 		AddFrameTimes();
 	}
 	SecondsToNextPhoto -= DeltaSeconds;
-	if (bPhotos && Player && SecondsToNextPhoto <= 0.0f)
+	if ((bPhotos || bTour) && Player && SecondsToNextPhoto <= 0.0f)
 	{
 		SecondsToNextPhoto = 5.0f;
-		Player->ConsoleCommand(TEXT("Shot showui"));
+		Player->ConsoleCommand(bTour ? TEXT("Shot") : TEXT("Shot showui"));
+	}
+	if (bTour && Player)
+	{
+		Tour(*Player, DeltaSeconds);
 	}
 	if (Soldier && Soldier->GetActorLocation().Z < -500.0)
 	{
@@ -123,6 +130,58 @@ bool UPWBotSubsystem::Tick(float DeltaSeconds)
 			SecondsPlaying, Metres, Player ? Player->GetHitsLanded() : 0, FramesPlaying / SecondsPlaying));
 	}
 	return true;
+}
+
+void UPWBotSubsystem::Tour(APWPlayerController& Player, float DeltaSeconds)
+{
+	struct FView
+	{
+		int32 Site;
+		FVector From;
+		FRotator Look;
+	};
+	// Sites: 0 is the Compact's gate, 1 a tower, 3 the Crossing and 6 the Brood's gate. Places are from the middle of the site.
+	static const FView Views[] = {
+		{ 3, FVector(-7500, -6500, 3500), FRotator(-22, 41, 0) },   // A main base from above
+		{ 0, FVector(-6500, 900, 250), FRotator(0, -5, 0) },        // A vehicle gate with its shield
+		{ 0, FVector(-2900, -5500, 170), FRotator(0, 65, 0) },      // An outside door
+		{ 0, FVector(-3600, 4250, 170), FRotator(0, 0, 0) },        // The outer corridor
+		{ 0, FVector(-1200, 3900, 170), FRotator(0, 180, 0) },      // A room between the corridors
+		{ 0, FVector(-1800, 2600, 170), FRotator(0, -45, 0) },      // The courtyard and the main door
+		{ 0, FVector(-1200, -450, 170), FRotator(0, 20, 0) },       // The entrance hall
+		{ 0, FVector(-1125, -500, 170), FRotator(10, -90, 0) },     // The stairs up
+		{ 0, FVector(-900, 80, 570), FRotator(-5, -42, 0) },        // The control room
+		{ 0, FVector(-300, -850, -230), FRotator(0, 0, 0) },        // The basement
+		{ 0, FVector(700, -560, -230), FRotator(0, -65, 0) },       // A spawn room
+		{ 6, FVector(700, -560, -230), FRotator(0, -65, 0) },       // The same, held by the Brood
+		{ 1, FVector(-1500, -2600, 500), FRotator(3, 58, 0) },      // A tower
+		{ 1, FVector(-500, -525, 170), FRotator(5, 0, 0) },         // Its ground floor
+		{ 1, FVector(525, -560, 170), FRotator(12, 90, 0) },        // Its stairs
+		{ 1, FVector(-525, -525, 970), FRotator(0, 20, 0) },        // Its spawn floor
+		{ 1, FVector(-500, -450, 1370), FRotator(-5, 40, 0) },      // Its control room
+	};
+	constexpr float SecondsForEach = 4.0f;
+	SecondsAtStop -= DeltaSeconds;
+	if (SecondsAtStop <= 0.0f)
+	{
+		SecondsAtStop = SecondsForEach;
+		++TourStop;
+		SecondsToNextPhoto = SecondsForEach - 1.0f; // The picture needs a moment to settle.
+		if (TourStop >= UE_ARRAY_COUNT(Views))
+		{
+			Finish(true, TEXT("saw every room"));
+			return;
+		}
+	}
+	const FView& View = Views[TourStop];
+	const FPWSite Site = APWBattlefield::GetSites()[View.Site];
+	const FRotator Look = View.Look + FRotator(0.0, Site.bTurned ? 180.0 : 0.0, 0.0);
+	if (!TourCamera.IsValid())
+	{
+		TourCamera = Player.GetWorld()->SpawnActor<ACameraActor>();
+	}
+	TourCamera->SetActorLocationAndRotation(Site.ToWorld(View.From), Look);
+	Player.SetViewTarget(TourCamera.Get()); // Every frame, because a respawn takes the camera back.
 }
 
 void UPWBotSubsystem::TrackDistance(const APWCharacter& Soldier)

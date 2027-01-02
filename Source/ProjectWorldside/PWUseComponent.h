@@ -7,7 +7,18 @@
 class APWCapturePoint;
 class APWCharacter;
 
-/** Lets a soldier hold the use key at a base's console, or press it to get in or out of a vehicle. The server measures how long it is held. */
+/** Something that a soldier can hold the use key at: the console of a base, or one of its doors. */
+struct FPWUseTarget
+{
+	APWCapturePoint* Point = nullptr;
+
+	/** -1 for the console. */
+	int32 Door = INDEX_NONE;
+
+	bool operator==(const FPWUseTarget& Other) const { return Point == Other.Point && Door == Other.Door; }
+};
+
+/** Lets a soldier hold the use key at a base's console or door, or press it to get in or out of a vehicle. The server measures how long it is held. */
 UCLASS()
 class UPWUseComponent : public UActorComponent
 {
@@ -25,8 +36,8 @@ public:
 	/** What SetHeld was last told. */
 	bool IsHeld() const { return bWantsHeld; }
 
-	/** The console within reach that this soldier can use now, or null. */
-	APWCapturePoint* FindPoint() const;
+	/** The console or door within reach that this soldier can use now. Its Point is null if there is none. */
+	FPWUseTarget FindTarget() const;
 
 	/** From 0 to 1. Only the server and the soldier's owner know this. */
 	float GetProgress() const { return Progress; }
@@ -40,8 +51,9 @@ private:
 	UPROPERTY(Replicated)
 	float Progress = 0.0f;
 
-	/** Server only: what the progress is for. Walking to another console starts again. */
+	/** Server only: what the progress is for. Walking to another console or door starts again. */
 	TWeakObjectPtr<APWCapturePoint> UsedPoint;
+	int32 UsedDoor = INDEX_NONE;
 
 	/** What this PC last asked for, and what the server was last told. */
 	bool bWantsHeld = false;

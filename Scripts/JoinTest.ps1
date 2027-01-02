@@ -7,6 +7,7 @@
 #   -Vehicles   like -Capture, but the bots drive and fly, and the test needs a vehicle to be entered and one to be hit
 #   -Supply     like -Capture, but the bots drive supply trucks, and the test needs one to bring energy to a base
 #   -Energy 200 what each base starts with, out of 1000, to test what happens when it runs out
+#   -HackSeconds 30  how long a main base hack takes, instead of 15 minutes
 #   -Lag 100    delays everything the bots send by 100 ms, to test the server's lag correction
 param(
     [int]$Bots = 2,
@@ -17,6 +18,7 @@ param(
     [switch]$Vehicles,
     [switch]$Supply,
     [int]$Energy = -1,
+    [int]$HackSeconds = 0,
     [int]$Lag = 0,
     [int]$Port = 7777,
     [int]$TimeoutSeconds = 300,
@@ -65,6 +67,7 @@ try {
     $serverOptions = "-server -port=$Port"
     if (-not $Capture) { $serverOptions += ' -PWArena' }
     if ($Brood) { $serverOptions += ' -PWArenaBrood' }
+    if ($HackSeconds -gt 0) { $serverOptions += " -PWHackSeconds=$HackSeconds" }
     if ($Energy -ge 0) { $serverOptions += " -PWEnergy=$Energy" }
     if ($Fight) { $serverOptions += ' -LogCmds="LogWorldside Verbose"' }
     $server = Start-Unreal 'Server.log' $serverOptions

@@ -68,6 +68,31 @@ function Read-Numbers([string]$Line) {
     return [pscustomobject]$numbers
 }
 
+# How busy other programs keep the processor, in percent of all of it. Above about 10, the times can't be trusted.
+$cores = [Environment]::ProcessorCount
+$loads = @()
+$lastOwn = 0.0
+$lastTime = Get-Date
+function Add-Load {
+    $own = 0.0
+    foreach ($process in $started) {
+        try { $process.Refresh(); $own += $process.TotalProcessorTime.TotalSeconds } catch { }
+    }
+    $now = Get-Date
+    $elapsed = ($now - $script:lastTime).TotalSeconds
+    $total = (Get-Counter '\Processor(_Total)\% Processor Time' -ErrorAction SilentlyContinue).CounterSamples[0].CookedValue
+    if ($elapsed -gt 0.5) { $script:loads += [Math]::Max(0, $total - 100 * ($own - $script:lastOwn) / $elapsed / $cores) }
+    $script:lastOwn = $own
+    $script:lastTime = $now
+}
+function Add-Result($Result) {
+    $other = if ($loads.Count -gt 0) { [Math]::Round(($loads | Measure-Object -Average).Average) } else { -1 }
+    $script:loads = @()
+    $Result | Add-Member -NotePropertyName otherload -NotePropertyValue $other
+    $script:results += $Result
+    Write-Host "  Other programs used about $other% of the processor."
+}
+
 $results = @()
 try {
     if ($Draw) {
@@ -79,15 +104,17 @@ try {
             $options = "127.0.0.1:$Port -game -RenderOffscreen -windowed -ResX=$Width -ResY=$Height -PWBot -PWBotCapture -PWBotFrameTimes -PWBotSeconds=$($Seconds + 25) -ExecCmds=`"t.MaxFPS 0, r.VSync 0`""
             if ($Photos) { $options += ' -PWBotPhotos' }
             $game = Start-Unreal 'UnrealEditor.exe' "Game$count.log" $options
-            if (-not $game.WaitForExit(1000 * ($TimeoutSeconds + $Seconds))) { Stop-Process -Id $game.Id -Force }
+            $deadline = (Get-Date).AddSeconds($TimeoutSeconds + $Seconds)
+            while (-not $game.HasExited -and (Get-Date) -lt $deadline) { Add-Load; Start-Sleep -Seconds 2 }
+            if (-not $game.HasExited) { Stop-Process -Id $game.Id -Force }
             Stop-Process -Id $server.Id -Force
             $server.WaitForExit()
             $line = Find-InLog "Game$count.log" 'DRAW: .*' | Select-Object -First 1
             if ($line) {
                 $result = Read-Numbers $line.Matches[0].Value
                 $result | Add-Member -NotePropertyName soldiers -NotePropertyValue $count
-                $results += $result
                 Write-Host "$count soldiers: $($line.Matches[0].Value)"
+                Add-Result $result
             }
             else { Write-Host "${count} soldiers: no result" -ForegroundColor Red }
         }
@@ -107,11 +134,13 @@ try {
             $ended = $server.HasExited
             $lines = @(Find-InLog 'Server.log' 'SCALE: .*')
             for (; $shown -lt $lines.Count; $shown++) {
-                $results += Read-Numbers $lines[$shown].Matches[0].Value
                 Write-Host $lines[$shown].Matches[0].Value
+                Add-Result (Read-Numbers $lines[$shown].Matches[0].Value)
             }
             if ($ended) { break }
             if ((Get-Date) -gt $deadline) { throw 'The server took too long.' }
+            # Only while it measures: the last part of each stage.
+            if ((Find-InLog 'Server.log' 'SCALE MEASURING').Count -gt $lines.Count) { Add-Load } else { $loads = @() }
             Start-Sleep -Seconds 2
         }
         if ($Clients -gt 0) { Write-Host "$((Find-InLog 'Server.log' 'PLAYER JOINED').Count) real games joined." }

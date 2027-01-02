@@ -22,6 +22,7 @@ class APWPlayerController;
  *   -PWBotEasy         aim badly and fire in short bursts, so that a person has a chance
  *   -PWBotPhotos       take a screenshot every 5 seconds, into Saved/Screenshots
  *   -PWBotFrameTimes   log how long frames took to draw, leaving out the first 25 seconds
+ *   -PWBotTour         the camera visits every kind of room instead of following the soldier, with a screenshot of each
  *   -PWBotTimeout=120  how long to wait for the join before failing
  *
  * It uses the same movement and weapon code as a person, so the server checks it like anyone else.
@@ -42,6 +43,7 @@ private:
 	void Fight(APWCharacter& Soldier, float DeltaSeconds);
 	void TrackDistance(const APWCharacter& Soldier);
 	static APWCharacter* FindNearestTarget(const APWCharacter& Soldier);
+	void Tour(APWPlayerController& Player, float DeltaSeconds);
 	void Finish(bool bPassed, const FString& Reason);
 
 	/** Where the time of each frame went, for Scripts/ScaleTest.ps1 -Draw. */
@@ -70,6 +72,10 @@ private:
 	bool bFrameTimes = false;
 	bool bEasy = false;
 	bool bPhotos = false;
+	bool bTour = false;
+	int32 TourStop = -1;
+	float SecondsAtStop = 0.0f;
+	TWeakObjectPtr<AActor> TourCamera;
 	bool bCapture = false;
 	FPWBotBrain Brain;
 	bool bFight = false;

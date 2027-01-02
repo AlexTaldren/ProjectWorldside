@@ -5,20 +5,33 @@
 #include "PWCaptureRules.generated.h"
 
 /**
- * The rules of taking a base, kept free of actors so that they are easy to read and test. Times are in seconds.
+ * The rules of taking a place, kept free of actors so that they are easy to read and test. Times are in seconds.
  *
- * Someone holds the use key at the console (humans hack it, the Brood roots into it). That starts a timer.
- * The timer stands still while an enemy of the attackers is close by, and a defender can stop it at the console.
- * If it runs out, the base changes hands. A base can only be attacked from a base that is linked to it.
+ * Someone holds the use key at the console for a while (humans hack it, the Brood roots into it).
+ * - A tower changes hands at once. Anyone can take one at any time.
+ * - At a main base that starts a timer of 15 minutes. The defenders have that long to take the control room back and use the
+ *   console themselves. When it runs out, the base changes hands. A main base can only be attacked by a side that holds a main
+ *   base linked to it and a tower next to it.
+ * - A few soldiers can't take a main base by themselves. Starting the timer needs a number of attackers inside the walls. While
+ *   fewer are there, it goes backwards, and the attack has failed once it is back at the start.
  */
 USTRUCT()
 struct FPWCaptureState
 {
 	GENERATED_BODY()
 
-	/** Hacking is quick to start but slow to finish. Rooting is the other way round. */
-	static constexpr float HoldSeconds(EPWFaction Faction) { return Faction == EPWFaction::Brood ? 6.0f : 4.0f; }
-	static constexpr float TimerSeconds(EPWFaction Faction) { return Faction == EPWFaction::Brood ? 24.0f : 30.0f; }
+	/** How long to hold the key at a console. */
+	static constexpr float HoldSeconds = 15.0f;
+	static constexpr float MainBaseSeconds = 15.0f * 60.0f;
+
+	/** Attackers that a main base takes in a full match. A smaller one needs this share of everyone in it, so that it still works. */
+	static constexpr int32 AttackersInFullMatch = 5;
+	static constexpr float ShareInSmallMatch = 0.25f;
+
+	static int32 GetAttackersNeeded(int32 PlayersInMatch)
+	{
+		return FMath::Clamp(FMath::CeilToInt32(PlayersInMatch * ShareInSmallMatch), 1, AttackersInFullMatch);
+	}
 
 	UPROPERTY()
 	EPWFaction Holder = EPWFaction::None;
@@ -30,9 +43,13 @@ struct FPWCaptureState
 	UPROPERTY()
 	float SecondsLeft = 0.0f;
 
-	/** True while an enemy of the attackers is close enough to stop the timer. */
+	/** What the timer started from. */
 	UPROPERTY()
-	bool bContested = false;
+	float SecondsInAll = 0.0f;
+
+	/** The timer is going backwards, because too few attackers are in the base. */
+	UPROPERTY()
+	bool bLosing = false;
 
 	/** Whether holding the use key at the console would do anything for this side. */
 	bool CanUse(EPWFaction Faction, bool bLinked) const
@@ -44,8 +61,8 @@ struct FPWCaptureState
 		return Faction == Holder ? Attacker != EPWFaction::None : bLinked;
 	}
 
-	/** Someone has held the key for long enough. Returns false if nothing changed. */
-	bool Use(EPWFaction Faction, bool bLinked)
+	/** Someone has held the key for long enough. Timer is how long an attack then takes here, or 0. Returns false if nothing changed. */
+	bool Use(EPWFaction Faction, bool bLinked, float Timer)
 	{
 		if (!CanUse(Faction, bLinked))
 		{
@@ -55,30 +72,34 @@ struct FPWCaptureState
 		{
 			StopAttack();
 		}
+		else if (Timer <= 0.0f)
+		{
+			Reset(Faction);
+		}
 		else
 		{
 			Attacker = Faction;
-			SecondsLeft = TimerSeconds(Faction);
-			bContested = false;
+			SecondsLeft = Timer;
+			SecondsInAll = Timer;
 		}
 		return true;
 	}
 
-	/** Runs the timer. Returns true at the moment the base changes hands. */
-	bool Advance(float DeltaSeconds, bool bEnemyOfAttackerNear, bool bAttackerLinked)
+	/** Runs the timer. Returns true at the moment the base changes hands. Attacker is None afterwards if the attack has failed. */
+	bool Advance(float DeltaSeconds, bool bEnoughAttackers)
 	{
 		if (Attacker == EPWFaction::None)
 		{
 			return false;
 		}
-		if (!bAttackerLinked)
+		bLosing = !bEnoughAttackers;
+		if (bLosing)
 		{
-			StopAttack();
-			return false;
-		}
-		bContested = bEnemyOfAttackerNear;
-		if (bContested)
-		{
+			SecondsLeft += DeltaSeconds;
+			if (SecondsLeft >= SecondsInAll)
+			{
+				StopAttack();
+			}
 			return false;
 		}
 		SecondsLeft -= DeltaSeconds;
@@ -86,8 +107,7 @@ struct FPWCaptureState
 		{
 			return false;
 		}
-		Holder = Attacker;
-		StopAttack();
+		Reset(Attacker);
 		return true;
 	}
 
@@ -102,6 +122,7 @@ private:
 	{
 		Attacker = EPWFaction::None;
 		SecondsLeft = 0.0f;
-		bContested = false;
+		SecondsInAll = 0.0f;
+		bLosing = false;
 	}
 };

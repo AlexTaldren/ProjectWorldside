@@ -203,7 +203,8 @@ AActor* APWGameMode::ChooseBattleStart(AController* Player)
 {
 	// Spawn at the closest base to where the last soldier died, if it is safe. The home is always there as a last choice.
 	constexpr double Variety = 2000.0;
-	constexpr double TooClose = 2500.0;
+	constexpr double TooClose = 700.0; // An enemy in the same room.
+	constexpr double SameFloor = 200.0;
 	constexpr double HomePenalty = 100000.0;
 	UWorld* World = GetWorld();
 	const APWPlayerState* State = Player ? Player->GetPlayerState<APWPlayerState>() : nullptr;
@@ -217,7 +218,7 @@ AActor* APWGameMode::ChooseBattleStart(AController* Player)
 		double Score = FMath::FRandRange(0.0, Variety);
 		if (const APWCapturePoint* Point = Spot->Point)
 		{
-			if (Point->GetState().Holder != Faction || Point->GetState().Attacker != EPWFaction::None || Faction == EPWFaction::None)
+			if (Point->GetState().Holder != Faction || Faction == EPWFaction::None)
 			{
 				continue;
 			}
@@ -238,7 +239,8 @@ AActor* APWGameMode::ChooseBattleStart(AController* Player)
 			if (Soldier->IsAlive())
 			{
 				const double Distance = FVector::Dist2D(Location, Soldier->GetActorLocation());
-				bBlocked = Distance < 80.0 || (Spot->Point && Soldier->GetFaction() != Faction && Distance < TooClose);
+				const bool bSameFloor = FMath::Abs(Location.Z - Soldier->GetActorLocation().Z) < SameFloor;
+				bBlocked = bSameFloor && (Distance < 80.0 || (Spot->Point && Soldier->GetFaction() != Faction && Distance < TooClose));
 			}
 		}
 		for (TActorIterator<APWVehicle> Vehicle(World); Vehicle && !bBlocked; ++Vehicle)
@@ -460,7 +462,8 @@ void APWGameMode::DefendHomes()
 void APWGameMode::PointTaken()
 {
 	APWGameState* State = GetGameState<APWGameState>();
-	const TArray<APWCapturePoint*> Points = APWCapturePoint::GetAll(GetWorld());
+	TArray<APWCapturePoint*> Points = APWCapturePoint::GetAll(GetWorld());
+	Points.RemoveAll([](const APWCapturePoint* Point) { return !Point->IsMainBase(); });
 	const EPWFaction Holder = Points[0]->GetState().Holder;
 	for (const APWCapturePoint* Point : Points)
 	{
@@ -474,7 +477,7 @@ void APWGameMode::PointTaken()
 		return;
 	}
 	State->Winner = Holder;
-	UE_LOG(LogWorldside, Display, TEXT("WAR WON: %s holds every base"), PWFaction::Name(Holder));
+	UE_LOG(LogWorldside, Display, TEXT("WAR WON: %s holds every main base"), PWFaction::Name(Holder));
 	FTimerHandle Handle;
 	GetWorldTimerManager().SetTimer(Handle, this, &APWGameMode::RestartWar, RestartWarSeconds, false);
 }

@@ -51,7 +51,7 @@ void UPWUseComponent::ServerSetHeld_Implementation(bool bHeld)
 		LastRideTime = Now;
 		Soldier->GetRider()->GetVehicle()->Leave(*Soldier);
 	}
-	else if (!FindPoint()) // A console comes first.
+	else if (!FindTarget().Point) // A console or a door comes first.
 	{
 		if (APWVehicle* Vehicle = Soldier->GetRider()->FindVehicle())
 		{
@@ -61,22 +61,31 @@ void UPWUseComponent::ServerSetHeld_Implementation(bool bHeld)
 	}
 }
 
-APWCapturePoint* UPWUseComponent::FindPoint() const
+FPWUseTarget UPWUseComponent::FindTarget() const
 {
+	FPWUseTarget Target;
 	const APWCharacter* Soldier = GetSoldier();
 	if (!Soldier->IsAlive() || Soldier->IsRiding())
 	{
-		return nullptr;
+		return Target;
 	}
+	const FVector Location = Soldier->GetActorLocation();
 	for (TActorIterator<APWCapturePoint> It(GetWorld()); It; ++It)
 	{
-		if (FVector::DistSquared2D(It->GetActorLocation(), Soldier->GetActorLocation()) < FMath::Square(APWCapturePoint::UseRange)
-			&& It->CanUse(Soldier->GetFaction()))
+		if (It->IsAtConsole(Location) && It->CanUse(Soldier->GetFaction()))
 		{
-			return *It;
+			Target.Point = *It;
+			Target.Door = INDEX_NONE;
+			return Target;
+		}
+		const int32 Door = It->FindDoor(Location, Soldier->GetFaction());
+		if (Door != INDEX_NONE)
+		{
+			Target.Point = *It;
+			Target.Door = Door;
 		}
 	}
-	return nullptr;
+	return Target;
 }
 
 void UPWUseComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -88,20 +97,31 @@ void UPWUseComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	{
 		return;
 	}
-	APWCapturePoint* Point = bServerHeld ? FindPoint() : nullptr;
-	if (!Point || Point != UsedPoint.Get())
+	const FPWUseTarget Target = bServerHeld ? FindTarget() : FPWUseTarget();
+	if (!Target.Point || Target.Point != UsedPoint.Get() || Target.Door != UsedDoor)
 	{
 		Progress = 0.0f;
 	}
-	UsedPoint = Point;
-	if (!Point)
+	UsedPoint = Target.Point;
+	UsedDoor = Target.Door;
+	if (!Target.Point)
 	{
 		return;
 	}
-	Progress += DeltaTime / FPWCaptureState::HoldSeconds(Soldier->GetFaction());
+	const EPWFaction Faction = Soldier->GetFaction();
+	const bool bDoor = Target.Door != INDEX_NONE;
+	Progress += DeltaTime / (bDoor ? Target.Point->GetDoorSeconds(Faction) : FPWCaptureState::HoldSeconds);
 	if (Progress >= 1.0f)
 	{
 		Progress = 0.0f;
-		Point->Use(Soldier->GetFaction(), APWGameMode::GetPlayerLabel(Soldier->GetController()));
+		const FString Name = APWGameMode::GetPlayerLabel(Soldier->GetController());
+		if (bDoor)
+		{
+			Target.Point->UseDoor(Target.Door, Faction, Name);
+		}
+		else
+		{
+			Target.Point->Use(Faction, Name);
+		}
 	}
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "PWRoutes.h"
 
 class AActor;
 class APWCapturePoint;
@@ -15,7 +16,7 @@ struct FPWGunRules;
  * It only presses the same "buttons" as a person, so it works for bots on the server and for the test bots
  * that join over the network. It aims badly on purpose, so that a person has a chance.
  *
- * It walks straight at its goal and feels its way around obstacles. That is enough for a blocky map with open corners.
+ * It follows the route map through gates, doors, corridors and stairs, and feels its way around whatever else is in the open.
  */
 class FPWBotBrain
 {
@@ -47,6 +48,9 @@ private:
 	/** Brings energy to a base that runs low, and goes home for more. */
 	void DriveSupplies(APWCharacter& Soldier, APWSupplyVehicle& Vehicle, float DeltaSeconds);
 
+	/** Where a tank stands to support an attack on a base, or its defence. */
+	static FVector FindFiringPlace(const APWCapturePoint& Base, const FVector& From);
+
 	/** The base of this side with the least energy, if that is below this share of a full one. */
 	static APWCapturePoint* FindHungryBase(const APWCharacter& Soldier, float BelowShare);
 	void Fly(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, const AActor* Enemy, float DeltaSeconds);
@@ -56,7 +60,19 @@ private:
 
 	void Aim(APWCharacter& Soldier, const FVector& At, float DeltaSeconds) const;
 	void Shoot(APWCharacter& Soldier, const AActor& Enemy, float DeltaSeconds);
+	/** Walks to a place on a floor. */
 	void Walk(APWCharacter& Soldier, const FVector& FinalDestination, float DeltaSeconds);
+
+	/** Moves this way, and looks there too unless there is an enemy to look at. */
+	void WalkTowards(APWCharacter& Soldier, const FVector& Direction, float DeltaSeconds);
+
+	/** The next stretch of the way to a place. Both places are on the floor, and it plans again every few seconds. */
+	FPWRouteStep FollowRoute(const APWCharacter& Soldier, const FVector& Feet, const FVector& Destination, bool bVehicle, float DeltaSeconds);
+
+	/** Whether the next door on the route has to be hacked, and is within reach. */
+	bool IsAtLockedDoor(const APWCharacter& Soldier) const;
+
+	static FVector GetFeet(const APWCharacter& Soldier);
 
 	TWeakObjectPtr<APWCharacter> LastSoldier;
 	TWeakObjectPtr<AActor> Target;
@@ -68,7 +84,18 @@ private:
 	/** Where a supply vehicle is going, and whether the button is down. */
 	TWeakObjectPtr<APWCapturePoint> HungryBase;
 	bool bPressing = false;
-	FVector GuardOffset = FVector::ZeroVector;
+
+	/** Where to stand while the base is being taken, for this side or from it. */
+	FVector GuardPlace = FVector::ZeroVector;
+
+	TArray<FPWRouteStep> Route;
+	FVector RouteEnd = FVector::ZeroVector;
+	float SecondsToNewRoute = 0.0f;
+	uint32 RouteTaste = 0;
+	bool bRouteForVehicle = false;
+
+	/** After getting stuck between walls: step aside for a moment. */
+	float SecondsAside = 0.0f;
 	FRotator AimError = FRotator::ZeroRotator;
 	FVector StuckCheckLocation = FVector::ZeroVector;
 	float SecondsToThink = 0.0f;
@@ -86,6 +113,7 @@ private:
 
 	/** For tests: how long this ride has lasted, and how long to walk after it. */
 	float SecondsRiding = 0.0f;
+	float SecondsParked = 0.0f;
 	float SecondsOnFoot = 0.0f;
 	float SecondsAlone = 0.0f;
 	double OrbitAngle = 0.0;

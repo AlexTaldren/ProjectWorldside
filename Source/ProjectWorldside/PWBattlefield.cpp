@@ -2,12 +2,132 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "PWBases.h"
 #include "PWBlocks.h"
 #include "PWCapturePoint.h"
 #include "PWDaylight.h"
+#include "PWLayout.h"
+#include "PWRoutes.h"
 #include "PWSpawnSpot.h"
 #include "PWVehiclePad.h"
 #include "PWVehicles.h"
+
+namespace
+{
+	/** What is left of a flat rectangle when another one is cut out of it. */
+	void CutOut(TArray<FPWBox>& Pieces, const FVector& Min, const FVector& Max)
+	{
+		TArray<FPWBox> Left;
+		const auto Keep = [&Left](double X0, double Y0, double X1, double Y1)
+		{
+			if (X1 > X0 && Y1 > Y0)
+			{
+				FPWBox Piece;
+				Piece.Min = FVector(X0, Y0, 0.0);
+				Piece.Max = FVector(X1, Y1, 0.0);
+				Left.Add(Piece);
+			}
+		};
+		for (const FPWBox& Piece : Pieces)
+		{
+			const double X0 = FMath::Clamp(Min.X, Piece.Min.X, Piece.Max.X);
+			const double X1 = FMath::Clamp(Max.X, Piece.Min.X, Piece.Max.X);
+			const double Y0 = FMath::Clamp(Min.Y, Piece.Min.Y, Piece.Max.Y);
+			const double Y1 = FMath::Clamp(Max.Y, Piece.Min.Y, Piece.Max.Y);
+			if (X1 <= X0 || Y1 <= Y0)
+			{
+				Left.Add(Piece);
+				continue;
+			}
+			Keep(Piece.Min.X, Piece.Min.Y, X0, Piece.Max.Y);
+			Keep(X1, Piece.Min.Y, Piece.Max.X, Piece.Max.Y);
+			Keep(X0, Piece.Min.Y, X1, Y0);
+			Keep(X0, Y1, X1, Piece.Max.Y);
+		}
+		Pieces = Left;
+	}
+
+	constexpr double HomeGates[] = { -6000.0, 0.0, 6000.0 };
+	constexpr double GroundHalfThickness = 50.0;
+}
+
+const TArray<FPWPlannedBase>& APWBattlefield::GetPlan()
+{
+	// The lattice links the main bases, and each home to the gate beside it. Towers aren't part of it, but
+	// a side needs one next to a main base before it can attack there. The towers in the middle of each half count for both bases there.
+	// The doors of the towers face the middle line, as far from one side as from the other.
+	static const TArray<FPWPlannedBase> Plan = {
+		{ TEXT("West Gate"), true, FVector(-19000, 0, 0), false, EPWFaction::Compact, { 1, 2, 3 } },
+		{ TEXT("Ridge Tower"), false, FVector(-9500, 8500, 0), false, EPWFaction::None, {} },
+		{ TEXT("Mill Tower"), false, FVector(-9500, -8500, 0), true, EPWFaction::None, {} },
+		{ TEXT("Crossing"), true, FVector(0, 0, 0), false, EPWFaction::None, { 0, 1, 2, 4, 5, 6 } },
+		{ TEXT("Quarry Tower"), false, FVector(9500, 8500, 0), false, EPWFaction::None, {} },
+		{ TEXT("Works Tower"), false, FVector(9500, -8500, 0), true, EPWFaction::None, {} },
+		{ TEXT("East Gate"), true, FVector(19000, 0, 0), true, EPWFaction::Brood, { 3, 4, 5 } },
+	};
+	return Plan;
+}
+
+TArray<FPWSite> APWBattlefield::GetSites()
+{
+	TArray<FPWSite> Sites;
+	for (const FPWPlannedBase& Base : GetPlan())
+	{
+		FPWSite Site;
+		Site.Layout = Base.bMain ? &FPWLayout::GetMainBase() : &FPWLayout::GetTower();
+		Site.Place = Base.Place;
+		Site.bTurned = Base.bTurned;
+		Sites.Add(Site);
+	}
+	return Sites;
+}
+
+TArray<FPWBox> APWBattlefield::GetHomeWalls()
+{
+	constexpr double GateHalfWidth = 1000.0;
+	constexpr double Height = 500.0;
+	TArray<FPWBox> Walls;
+	for (const double Line : { -HomeLine, HomeLine })
+	{
+		double From = -HalfWidth;
+		const auto AddPiece = [&](double To)
+		{
+			FPWBox Piece;
+			Piece.Min = FVector(Line - 50.0, From, 0.0);
+			Piece.Max = FVector(Line + 50.0, To, Height);
+			Walls.Add(Piece);
+		};
+		for (const double Gate : HomeGates)
+		{
+			AddPiece(Gate - GateHalfWidth);
+			From = Gate + GateHalfWidth;
+		}
+		AddPiece(HalfWidth);
+	}
+	return Walls;
+}
+
+const FPWRouteMap& APWBattlefield::GetRoutes()
+{
+	static const FPWRouteMap Routes = []
+	{
+		// On both sides of every gate in the home walls.
+		constexpr double Beyond = 600.0;
+		TArray<FVector> Stops;
+		for (const double Line : { -HomeLine, HomeLine })
+		{
+			for (const double Gate : HomeGates)
+			{
+				Stops.Add(FVector(Line - Beyond, Gate, 0.0));
+				Stops.Add(FVector(Line + Beyond, Gate, 0.0));
+			}
+		}
+		FPWRouteMap New;
+		New.Build(GetSites(), GetHomeWalls(), Stops);
+		return New;
+	}();
+	return Routes;
+}
 
 APWBattlefield::APWBattlefield()
 {
@@ -18,49 +138,96 @@ APWBattlefield::APWBattlefield()
 	RootComponent->SetMobility(EComponentMobility::Static);
 	PWDaylight::Add(*this, RootComponent);
 
-	Ground = PWBlocks::Add(*this, RootComponent, TEXT("Ground"), FVector(0, 0, -50), FVector(HalfLength / 50, HalfWidth / 50, 1), true);
-	FarGround = PWBlocks::Add(*this, RootComponent, TEXT("FarGround"), FVector(0, 0, -65), FVector(6000, 6000, 1), false);
+	TArray<FPWBox> Pieces;
+	Pieces.AddDefaulted();
+	Pieces[0].Min = FVector(-HalfLength, -HalfWidth, 0.0);
+	Pieces[0].Max = FVector(HalfLength, HalfWidth, 0.0);
+	for (const FPWSite& Site : GetSites())
+	{
+		if (Site.Layout->bBasement)
+		{
+			const FVector A = Site.ToWorld(Site.Layout->Basement.Min);
+			const FVector B = Site.ToWorld(Site.Layout->Basement.Max);
+			CutOut(Pieces, FVector(FMath::Min(A.X, B.X), FMath::Min(A.Y, B.Y), 0.0), FVector(FMath::Max(A.X, B.X), FMath::Max(A.Y, B.Y), 0.0));
+		}
+	}
+	int32 Number = 0;
+	for (const FPWBox& Piece : Pieces)
+	{
+		const FVector Size = Piece.GetSize() / 100.0;
+		Ground.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("Ground"), ++Number), Piece.GetCentre() - FVector(0, 0, GroundHalfThickness), FVector(Size.X, Size.Y, GroundHalfThickness / 50), true));
+	}
+
+	// The land beyond the edges. It leaves out the map itself, or it would be seen in the basements.
+	constexpr double Far = 300000.0;
+	Pieces.Reset();
+	Pieces.AddDefaulted();
+	Pieces[0].Min = FVector(-Far, -Far, 0.0);
+	Pieces[0].Max = FVector(Far, Far, 0.0);
+	CutOut(Pieces, FVector(-HalfLength, -HalfWidth, 0.0), FVector(HalfLength, HalfWidth, 0.0));
+	Number = 0;
+	for (const FPWBox& Piece : Pieces)
+	{
+		const FVector Size = Piece.GetSize() / 100.0;
+		FarGround.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("FarGround"), ++Number), Piece.GetCentre() - FVector(0, 0, 65), FVector(Size.X, Size.Y, 1), false));
+	}
 	Edges.Add(PWBlocks::Add(*this, RootComponent, TEXT("EdgeNorth"), FVector(0, HalfWidth, 400), FVector(HalfLength / 50, 1, 8), true));
 	Edges.Add(PWBlocks::Add(*this, RootComponent, TEXT("EdgeSouth"), FVector(0, -HalfWidth, 400), FVector(HalfLength / 50, 1, 8), true));
 	Edges.Add(PWBlocks::Add(*this, RootComponent, TEXT("EdgeEast"), FVector(HalfLength, 0, 400), FVector(1, HalfWidth / 50, 8), true));
 	Edges.Add(PWBlocks::Add(*this, RootComponent, TEXT("EdgeWest"), FVector(-HalfLength, 0, 400), FVector(1, HalfWidth / 50, 8), true));
 
-	// A wall in front of each home, with three gates.
-	struct FWall { double Y; double LengthInMetres; };
-	const FWall HomeWalls[] = { { -9750, 55 }, { -3000, 40 }, { 3000, 40 }, { 9750, 55 } };
-	int32 Number = 0;
-	for (const FWall& Wall : HomeWalls)
+	Number = 0;
+	for (const FPWBox& Wall : GetHomeWalls())
 	{
-		++Number;
-		const FVector Size(1, Wall.LengthInMetres, 5);
-		CompactWalls.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("CompactWall"), Number), FVector(-HomeLine, Wall.Y, 250), Size, true));
-		BroodWalls.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("BroodWall"), Number), FVector(HomeLine, Wall.Y, 250), Size, true));
+		const bool bCompact = Wall.Min.X < 0.0;
+		(bCompact ? CompactWalls : BroodWalls).Add(PWBlocks::Add(*this, RootComponent, FName(bCompact ? TEXT("CompactWall") : TEXT("BroodWall"), ++Number), Wall.GetCentre(), Wall.GetSize() / 100.0, true));
 	}
 
 	// Cover. Each piece also appears turned half way round the middle of the map, so that neither side has an advantage.
 	struct FPiece { FVector2D Location; FVector Size; };
-	const FPiece Pieces[] = {
-		{ { 2600, 1300 }, { 2, 8, 2 } },
-		{ { 3000, -1700 }, { 6, 2, 3 } },
-		{ { 5200, 400 }, { 2, 10, 2.5 } },
-		{ { 6900, -2300 }, { 5, 5, 6 } },
-		{ { 6600, 2800 }, { 8, 2, 2 } },
-		{ { 1400, 3600 }, { 7, 2, 2.5 } },
-		{ { -1700, 4700 }, { 2, 6, 2 } },
-		{ { 3300, 5600 }, { 6, 6, 8 } },
-		{ { 5200, 7600 }, { 2, 9, 2 } },
-		{ { 2700, 9200 }, { 5, 2, 2 } },
-		{ { -2900, 8300 }, { 2, 7, 2.5 } },
-		{ { 8300, 5300 }, { 7, 3, 4 } },
-		{ { 9000, 8600 }, { 4, 4, 3 } },
-		{ { 12600, 3300 }, { 2, 8, 2 } },
-		{ { 13000, -3600 }, { 7, 2, 2.5 } },
-		{ { 13200, 8000 }, { 5, 5, 4 } },
-		{ { 12300, -8200 }, { 2, 8, 3 } },
-		{ { 7600, -6900 }, { 8, 3, 3 } },
+	const FPiece CoverPieces[] = {
+		// Around Crossing, and on the way there from the towers.
+		{ { 6400, 2200 }, { 2, 8, 2 } },
+		{ { 6700, -2100 }, { 3, 6, 2.5 } },
+		{ { 8300, 300 }, { 2, 10, 2.5 } },
+		{ { 10300, -1800 }, { 6, 6, 5 } },
+		{ { 10600, 2400 }, { 8, 2, 2 } },
+		{ { 2600, 7000 }, { 8, 2, 2 } },
+		{ { -2200, 7200 }, { 6, 3, 2.5 } },
+		{ { 400, 9300 }, { 6, 6, 6 } },
+		{ { 4200, 8900 }, { 2, 8, 2 } },
+		{ { -4300, 9200 }, { 2, 8, 2 } },
+		{ { 5600, 6200 }, { 5, 3, 3 } },
+		{ { -5800, 6400 }, { 5, 3, 3 } },
+		// The flanks.
+		{ { 1800, 12600 }, { 7, 2, 2.5 } },
+		{ { -3600, 13800 }, { 5, 5, 4 } },
+		{ { 6200, 12400 }, { 2, 7, 2 } },
+		{ { -8600, 12800 }, { 7, 2, 2 } },
+		{ { 11200, 13600 }, { 4, 4, 3 } },
+		{ { 16800, 12600 }, { 8, 3, 3 } },
+		{ { -15400, 13200 }, { 6, 6, 5 } },
+		// Around the towers.
+		{ { 9000, 5900 }, { 7, 2, 2 } },
+		{ { 7600, 7500 }, { 2, 5, 2.5 } },
+		{ { 11900, 9200 }, { 2, 7, 2 } },
+		{ { 10100, 11000 }, { 6, 2, 2.5 } },
+		{ { -9900, 5900 }, { 7, 2, 2 } },
+		{ { -11600, 7600 }, { 2, 5, 2.5 } },
+		{ { -7200, 9300 }, { 2, 7, 2 } },
+		// Between the towers and the outer bases, and in front of the homes.
+		{ { 14600, 6800 }, { 3, 7, 2.5 } },
+		{ { 17600, 7300 }, { 7, 2, 2 } },
+		{ { -15200, 6900 }, { 3, 7, 2.5 } },
+		{ { -19600, 7600 }, { 8, 3, 3 } },
+		{ { 21800, 8600 }, { 5, 5, 4 } },
+		{ { 25600, 2600 }, { 2, 8, 2 } },
+		{ { 26200, -3200 }, { 6, 2, 2.5 } },
+		{ { 27200, 7800 }, { 5, 5, 4 } },
+		{ { 26800, -8600 }, { 2, 8, 3 } },
 	};
 	Number = 0;
-	for (const FPiece& Piece : Pieces)
+	for (const FPiece& Piece : CoverPieces)
 	{
 		for (const double Turn : { 1.0, -1.0 })
 		{
@@ -68,13 +235,27 @@ APWBattlefield::APWBattlefield()
 			Cover.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("Cover"), ++Number), Location, Piece.Size, true));
 		}
 	}
+	// Out here nothing is lit by the lamps inside the buildings, which shine through the walls.
+	for (const TArray<TObjectPtr<UStaticMeshComponent>>* Blocks : { &Ground, &FarGround, &Edges, &CompactWalls, &BroodWalls, &Cover })
+	{
+		for (UStaticMeshComponent* Block : *Blocks)
+		{
+			Block->LightingChannels.bChannel1 = false;
+		}
+	}
 }
 
 void APWBattlefield::BeginPlay()
 {
 	Super::BeginPlay();
-	PWBlocks::Paint(Ground, FLinearColor(0.16f, 0.2f, 0.11f));
-	PWBlocks::Paint(FarGround, FLinearColor(0.13f, 0.16f, 0.09f));
+	for (UStaticMeshComponent* Piece : Ground)
+	{
+		PWBlocks::Paint(Piece, FLinearColor(0.16f, 0.2f, 0.11f));
+	}
+	for (UStaticMeshComponent* Piece : FarGround)
+	{
+		PWBlocks::Paint(Piece, FLinearColor(0.13f, 0.16f, 0.09f));
+	}
 	for (UStaticMeshComponent* Edge : Edges)
 	{
 		PWBlocks::Paint(Edge, FLinearColor(0.12f, 0.12f, 0.13f));
@@ -113,36 +294,6 @@ FVector APWBattlefield::KeepInside(const FVector& Location, double Margin)
 		FMath::Min(Location.Z, Ceiling));
 }
 
-FVector APWBattlefield::FindWay(const FVector& From, const FVector& To)
-{
-	constexpr double Gates[] = { -6000.0, 0.0, 6000.0 };
-	constexpr double LinedUp = 700.0; // The gates are 20 metres wide.
-	constexpr double Beyond = 600.0;
-	const EPWFaction FromHome = GetHomeAt(From);
-	const EPWFaction ToHome = GetHomeAt(To);
-	if (FromHome == ToHome)
-	{
-		return To;
-	}
-	const double Line = (FromHome != EPWFaction::None ? From.X : To.X) < 0.0 ? -HomeLine : HomeLine;
-	FVector Best = To;
-	double BestDistance = TNumericLimits<double>::Max();
-	for (const double Gate : Gates)
-	{
-		const FVector Middle(Line, Gate, From.Z);
-		const double Distance = FVector::Dist2D(From, Middle) + FVector::Dist2D(Middle, To);
-		if (Distance < BestDistance)
-		{
-			BestDistance = Distance;
-			Best = Middle;
-		}
-	}
-	// Line up in front of the gate, and then go straight through to the other side.
-	const double Here = From.X < Line ? -1.0 : 1.0;
-	Best.X += FMath::Abs(From.Y - Best.Y) < LinedUp ? -Here * Beyond : Here * Beyond;
-	return Best;
-}
-
 void APWBattlefield::SpawnVehiclePads()
 {
 	for (const double Side : { -1.0, 1.0 })
@@ -157,9 +308,9 @@ void APWBattlefield::SpawnVehiclePads()
 		for (const double Flank : { -1.0, 1.0 })
 		{
 			// Ground vehicles stand in line with the outer gates, and flyers closer to where soldiers appear.
-			AddPad(17300.0, Flank * 6000.0, bCompact ? TSubclassOf<APWVehicle>(APWTank::StaticClass()) : TSubclassOf<APWVehicle>(APWSiegeBeast::StaticClass()));
-			AddPad(17300.0, Flank * 7800.0, bCompact ? TSubclassOf<APWVehicle>(APWSupplyTruck::StaticClass()) : TSubclassOf<APWVehicle>(APWBearer::StaticClass()));
-			AddPad(18300.0, Flank * 3900.0, bCompact ? TSubclassOf<APWVehicle>(APWGunship::StaticClass()) : TSubclassOf<APWVehicle>(APWWyrm::StaticClass()));
+			AddPad(HomeLine + 1300.0, Flank * 6000.0, bCompact ? TSubclassOf<APWVehicle>(APWTank::StaticClass()) : TSubclassOf<APWVehicle>(APWSiegeBeast::StaticClass()));
+			AddPad(HomeLine + 1300.0, Flank * 7800.0, bCompact ? TSubclassOf<APWVehicle>(APWSupplyTruck::StaticClass()) : TSubclassOf<APWVehicle>(APWBearer::StaticClass()));
+			AddPad(HomeLine + 2300.0, Flank * 3900.0, bCompact ? TSubclassOf<APWVehicle>(APWGunship::StaticClass()) : TSubclassOf<APWVehicle>(APWWyrm::StaticClass()));
 		}
 	}
 }
@@ -169,37 +320,28 @@ void APWBattlefield::SpawnBases()
 	UWorld* World = GetWorld();
 	constexpr double SpawnHeight = 100.0;
 
-	struct FBase
+	const TArray<FPWPlannedBase>& Plan = GetPlan();
+	const TArray<FPWSite> Sites = GetSites();
+	for (int32 Index = 0; Index < Plan.Num(); ++Index)
 	{
-		const TCHAR* Name;
-		FVector Location;
-		EPWFaction Side;
-		TArray<int32> Links;
-	};
-	const FBase Bases[] = {
-		{ TEXT("West Gate"), FVector(-10500, 0, 0), EPWFaction::Compact, { 1, 2, 3 } },
-		{ TEXT("North Ridge"), FVector(0, 7500, 0), EPWFaction::None, { 0, 2, 4 } },
-		{ TEXT("Crossing"), FVector(0, 0, 0), EPWFaction::None, { 0, 1, 3, 4 } },
-		{ TEXT("South Works"), FVector(0, -7500, 0), EPWFaction::None, { 0, 2, 4 } },
-		{ TEXT("East Gate"), FVector(10500, 0, 0), EPWFaction::Brood, { 1, 2, 3 } },
-	};
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Bases); ++Index)
-	{
-		const FBase& Base = Bases[Index];
-		APWCapturePoint* Point = World->SpawnActor<APWCapturePoint>(Base.Location, FRotator::ZeroRotator);
+		const FPWPlannedBase& Base = Plan[Index];
+		const FPWSite& Site = Sites[Index];
+		const double Turn = Base.bTurned ? 180.0 : 0.0;
+		const TSubclassOf<APWCapturePoint> Kind = Base.bMain ? TSubclassOf<APWCapturePoint>(APWMainBase::StaticClass()) : TSubclassOf<APWCapturePoint>(APWTower::StaticClass());
+		APWCapturePoint* Point = World->SpawnActor<APWCapturePoint>(Kind, Base.Place, FRotator(0.0, Turn, 0.0));
 		Point->SetUp(Index, Base.Name, Base.Side, Base.Side, Base.Links);
-		for (const double Side : { -1.0, 1.0 })
+		for (const FPWSpawnPlace& Place : Site.Layout->Spawns)
 		{
-			for (const double Offset : { -300.0, 0.0, 300.0 })
-			{
-				const FVector Location = Base.Location + FVector(Offset, Side * 1500.0, SpawnHeight);
-				APWSpawnSpot* Spot = World->SpawnActor<APWSpawnSpot>(Location, FRotator(0.0, -90.0 * Side, 0.0));
-				Spot->Point = Point;
-			}
+			const FVector Location = Site.ToWorld(Place.Place) + FVector(0.0, 0.0, SpawnHeight);
+			APWSpawnSpot* Spot = World->SpawnActor<APWSpawnSpot>(Location, FRotator(0.0, Place.Yaw + Turn, 0.0));
+			Spot->Point = Point;
 		}
-		// Outside the cover around the console, until bases have a courtyard for it.
-		const FVector PadLocation = Base.Location + FVector(Base.Location.X > 0.0 ? -1900.0 : 1900.0, 0.0, 0.0);
-		World->SpawnActor<APWVehiclePad>(PadLocation, FRotator::ZeroRotator)->SetUpAtBase(Point, APWTank::StaticClass(), APWSiegeBeast::StaticClass());
+		if (Base.bMain)
+		{
+			// Facing the way out.
+			APWVehiclePad* Pad = World->SpawnActor<APWVehiclePad>(Site.ToWorld(Site.Layout->VehiclePad), FRotator(0.0, Turn - 90.0, 0.0));
+			Pad->SetUpAtBase(Point, APWTank::StaticClass(), APWSiegeBeast::StaticClass());
+		}
 	}
 
 	// 32 spots in each home, for the 64 players of the prototype.
@@ -207,7 +349,7 @@ void APWBattlefield::SpawnBases()
 	{
 		for (int32 Number = 0; Number < 32; ++Number)
 		{
-			const FVector Location(Side * (17500.0 + 400.0 * (Number / 8)), -2100.0 + 600.0 * (Number % 8), SpawnHeight);
+			const FVector Location(Side * (HomeLine + 1500.0 + 400.0 * (Number / 8)), -2100.0 + 600.0 * (Number % 8), SpawnHeight);
 			APWSpawnSpot* Spot = World->SpawnActor<APWSpawnSpot>(Location, FRotator(0.0, Side > 0.0 ? 180.0 : 0.0, 0.0));
 			Spot->HomeOf = GetHomeAt(Location);
 		}

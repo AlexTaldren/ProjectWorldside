@@ -14,6 +14,8 @@ enum class EPWCost : uint8
 	History,
 	/** Checking what shots hit. */
 	Shots,
+	/** Doors and shields working out who is near them. */
+	Gates,
 	Count
 };
 
