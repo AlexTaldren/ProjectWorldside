@@ -12,6 +12,7 @@
 #include "PWGameMode.h"
 #include "PWHUD.h"
 #include "PWMovementComponent.h"
+#include "PWPlayerState.h"
 #include "PWRiderComponent.h"
 #include "PWUseComponent.h"
 #include "PWWeaponComponent.h"
@@ -48,6 +49,7 @@ void APWPlayerController::SetupInputComponent()
 	Input->BindAction(UseAction, ETriggerEvent::Completed, this, &APWPlayerController::StopUse);
 	Input->BindAction(SwitchFactionAction, ETriggerEvent::Started, this, &APWPlayerController::SwitchFaction);
 	Input->BindAction(SwapSeatAction, ETriggerEvent::Started, this, &APWPlayerController::SwapSeat);
+	Input->BindAction(ChangeSpawnAction, ETriggerEvent::Started, this, &APWPlayerController::ChangeSpawn);
 }
 
 void APWPlayerController::CreateInputBindings()
@@ -68,6 +70,7 @@ void APWPlayerController::CreateInputBindings()
 	UseAction = MakeAction(TEXT("UseAction"), EInputActionValueType::Boolean);
 	SwitchFactionAction = MakeAction(TEXT("SwitchFactionAction"), EInputActionValueType::Boolean);
 	SwapSeatAction = MakeAction(TEXT("SwapSeatAction"), EInputActionValueType::Boolean);
+	ChangeSpawnAction = MakeAction(TEXT("ChangeSpawnAction"), EInputActionValueType::Boolean);
 
 	InputContext = NewObject<UInputMappingContext>(this, TEXT("InputContext"));
 
@@ -99,6 +102,7 @@ void APWPlayerController::CreateInputBindings()
 	InputContext->MapKey(UseAction, EKeys::E);
 	InputContext->MapKey(SwitchFactionAction, EKeys::T);
 	InputContext->MapKey(SwapSeatAction, EKeys::F);
+	InputContext->MapKey(ChangeSpawnAction, EKeys::V);
 }
 
 APWCharacter* APWPlayerController::GetSoldier() const
@@ -274,6 +278,20 @@ void APWPlayerController::ServerSwitchFaction_Implementation()
 	if (APWGameMode* GameMode = GetWorld()->GetAuthGameMode<APWGameMode>())
 	{
 		GameMode->SwitchFaction(*this);
+	}
+}
+
+void APWPlayerController::ChangeSpawn()
+{
+	ServerChangeSpawn();
+}
+
+void APWPlayerController::ServerChangeSpawn_Implementation()
+{
+	if (APWPlayerState* State = GetPlayerState<APWPlayerState>())
+	{
+		State->bSpawnNearVehicles = !State->bSpawnNearVehicles;
+		State->ForceNetUpdate();
 	}
 }
 

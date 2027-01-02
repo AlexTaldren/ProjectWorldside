@@ -22,8 +22,12 @@ public:
 	/** Server only. New soldiers appear at the base closest to this. */
 	FVector LastDeathLocation = FVector::ZeroVector;
 
-	/** Server only: when that was. */
+	/** Server only: when that was. Less than 0 before the first death. */
 	double LastDeathTime = -1000.0;
+
+	/** Appear at the closest main base, where vehicles are, instead of at a tower at the front. */
+	UPROPERTY(Replicated)
+	bool bSpawnNearVehicles = false;
 
 	/** Server only. When and where the last life began, as the base's number, and a base where a bot just died right after that. */
 	double LastSpawnTime = -1000.0;

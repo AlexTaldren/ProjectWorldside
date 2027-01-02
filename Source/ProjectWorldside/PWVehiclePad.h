@@ -32,6 +32,9 @@ public:
 
 	APWCapturePoint* GetBase() const { return Base; }
 
+	/** Server only. The base was rebuilt, and this pad outside its walls stays. */
+	void MoveToBase(APWCapturePoint* NewBase) { Base = NewBase; }
+
 	/** Server only. Looks after the vehicles of a pad that is about to go, because its base is rebuilt. */
 	void TakeOver(const APWVehiclePad& Old);
 
@@ -58,7 +61,7 @@ private:
 	void Check();
 
 	static constexpr float SecondsToReplace = 30.0f;
-	static constexpr float SecondsAbandoned = 60.0f;
+	static constexpr float SecondsAbandoned = 180.0f; // Long enough to take a tower and come back.
 
 	/** A vehicle closer than this to the middle stands on the pad. */
 	static constexpr double Room = 700.0;

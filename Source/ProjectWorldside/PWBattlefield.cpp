@@ -1,4 +1,5 @@
 #include "PWBattlefield.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -9,6 +10,7 @@
 #include "PWCharacter.h"
 #include "PWDaylight.h"
 #include "PWLayout.h"
+#include "PWMap.h"
 #include "PWRoutes.h"
 #include "PWSpawnSpot.h"
 #include "PWVehicle.h"
@@ -50,25 +52,12 @@ namespace
 		Pieces = Left;
 	}
 
-	constexpr double HomeGates[] = { -6000.0, 0.0, 6000.0 };
 	constexpr double GroundHalfThickness = 50.0;
 }
 
 const TArray<FPWPlannedBase>& APWBattlefield::GetPlan()
 {
-	// The lattice links the main bases, and each home to the gate beside it. Towers aren't part of it, but
-	// a side needs one next to a main base before it can attack there. The towers in the middle of each half count for both bases there.
-	// The doors of the towers face the middle line, as far from one side as from the other.
-	static const TArray<FPWPlannedBase> Plan = {
-		{ TEXT("West Gate"), true, false, FVector(-19000, 0, 0), false, EPWFaction::Compact, { 1, 2, 3 } },
-		{ TEXT("Ridge Tower"), false, false, FVector(-9500, 8500, 0), false, EPWFaction::None, {} },
-		{ TEXT("Mill Tower"), false, false, FVector(-9500, -8500, 0), true, EPWFaction::None, {} },
-		{ TEXT("Crossing"), true, false, FVector(0, 0, 0), false, EPWFaction::None, { 0, 1, 2, 4, 5, 6 } },
-		{ TEXT("Quarry Tower"), false, true, FVector(9500, 8500, 0), false, EPWFaction::None, {} },
-		{ TEXT("Works Tower"), false, true, FVector(9500, -8500, 0), true, EPWFaction::None, {} },
-		{ TEXT("East Gate"), true, true, FVector(19000, 0, 0), true, EPWFaction::Brood, { 3, 4, 5 } },
-	};
-	return Plan;
+	return FPWMap::GetPlan();
 }
 
 uint32& APWBattlefield::GetHives()
@@ -107,48 +96,12 @@ TArray<FPWSite> APWBattlefield::GetSites()
 	return Sites;
 }
 
-TArray<FPWBox> APWBattlefield::GetHomeWalls()
-{
-	constexpr double GateHalfWidth = 1000.0;
-	constexpr double Height = 500.0;
-	TArray<FPWBox> Walls;
-	for (const double Line : { -HomeLine, HomeLine })
-	{
-		double From = -HalfWidth;
-		const auto AddPiece = [&](double To)
-		{
-			FPWBox Piece;
-			Piece.Min = FVector(Line - 50.0, From, 0.0);
-			Piece.Max = FVector(Line + 50.0, To, Height);
-			Walls.Add(Piece);
-		};
-		for (const double Gate : HomeGates)
-		{
-			AddPiece(Gate - GateHalfWidth);
-			From = Gate + GateHalfWidth;
-		}
-		AddPiece(HalfWidth);
-	}
-	return Walls;
-}
-
 const FPWRouteMap& APWBattlefield::GetRoutes()
 {
 	const auto Make = []
 	{
-		// On both sides of every gate in the home walls.
-		constexpr double Beyond = 600.0;
-		TArray<FVector> Stops;
-		for (const double Line : { -HomeLine, HomeLine })
-		{
-			for (const double Gate : HomeGates)
-			{
-				Stops.Add(FVector(Line - Beyond, Gate, 0.0));
-				Stops.Add(FVector(Line + Beyond, Gate, 0.0));
-			}
-		}
 		FPWRouteMap New;
-		New.Build(GetSites(), GetHomeWalls(), Stops);
+		New.Build(GetSites(), FPWMap::GetObstacles(), FPWMap::GetStops());
 		return New;
 	};
 	// Worked out again when a hive has been rebuilt. That takes a few hundredths of a second.
@@ -171,28 +124,42 @@ APWBattlefield::APWBattlefield()
 	RootComponent->SetMobility(EComponentMobility::Static);
 	PWDaylight::Add(*this, RootComponent);
 
+	// In tiles of about 400 metres, which are easier on the physics than one huge block, and can differ in colour.
+	constexpr int32 TilesLong = 12;
+	constexpr int32 TilesWide = 8;
 	TArray<FPWBox> Pieces;
-	Pieces.AddDefaulted();
-	Pieces[0].Min = FVector(-HalfLength, -HalfWidth, 0.0);
-	Pieces[0].Max = FVector(HalfLength, HalfWidth, 0.0);
-	for (const FPWSite& Site : GetSites())
-	{
-		if (Site.Layout->bBasement)
-		{
-			const FVector A = Site.ToWorld(Site.Layout->Basement.Min);
-			const FVector B = Site.ToWorld(Site.Layout->Basement.Max);
-			CutOut(Pieces, FVector(FMath::Min(A.X, B.X), FMath::Min(A.Y, B.Y), 0.0), FVector(FMath::Max(A.X, B.X), FMath::Max(A.Y, B.Y), 0.0));
-		}
-	}
 	int32 Number = 0;
-	for (const FPWBox& Piece : Pieces)
+	for (int32 TileX = 0; TileX < TilesLong; ++TileX)
 	{
-		const FVector Size = Piece.GetSize() / 100.0;
-		Ground.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("Ground"), ++Number), Piece.GetCentre() - FVector(0, 0, GroundHalfThickness), FVector(Size.X, Size.Y, GroundHalfThickness / 50), true));
+		for (int32 TileY = 0; TileY < TilesWide; ++TileY)
+		{
+			constexpr double Long = 2.0 * HalfLength / TilesLong;
+			constexpr double Wide = 2.0 * HalfWidth / TilesWide;
+			Pieces.Reset();
+			Pieces.AddDefaulted();
+			Pieces[0].Min = FVector(-HalfLength + TileX * Long, -HalfWidth + TileY * Wide, 0.0);
+			Pieces[0].Max = Pieces[0].Min + FVector(Long, Wide, 0.0);
+			for (const FPWSite& Site : GetSites())
+			{
+				if (Site.Layout->bBasement)
+				{
+					const FVector A = Site.ToWorld(Site.Layout->Basement.Min);
+					const FVector B = Site.ToWorld(Site.Layout->Basement.Max);
+					CutOut(Pieces, FVector(FMath::Min(A.X, B.X), FMath::Min(A.Y, B.Y), 0.0), FVector(FMath::Max(A.X, B.X), FMath::Max(A.Y, B.Y), 0.0));
+				}
+			}
+			for (const FPWBox& Piece : Pieces)
+			{
+				const FVector Size = Piece.GetSize() / 100.0;
+				Ground.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("Ground"), ++Number), Piece.GetCentre() - FVector(0, 0, GroundHalfThickness), FVector(Size.X, Size.Y, GroundHalfThickness / 50), true));
+				// Fields in slightly different shades, which also shows how fast you move.
+				GroundShades.Add(0.85f + 0.3f * static_cast<float>((TileX * 7 + TileY * 5 + TileX * TileY * 3) % 8) / 7.0f);
+			}
+		}
 	}
 
 	// The land beyond the edges. It leaves out the map itself, or it would be seen in the basements.
-	constexpr double Far = 300000.0;
+	constexpr double Far = 1200000.0;
 	Pieces.Reset();
 	Pieces.AddDefaulted();
 	Pieces[0].Min = FVector(-Far, -Far, 0.0);
@@ -210,80 +177,63 @@ APWBattlefield::APWBattlefield()
 	Edges.Add(PWBlocks::Add(*this, RootComponent, TEXT("EdgeWest"), FVector(-HalfLength, 0, 400), FVector(1, HalfWidth / 50, 8), true));
 
 	Number = 0;
-	for (const FPWBox& Wall : GetHomeWalls())
+	for (const FPWBox& Wall : FPWMap::GetHomeWalls())
 	{
 		const bool bCompact = Wall.Min.X < 0.0;
 		(bCompact ? CompactWalls : BroodWalls).Add(PWBlocks::Add(*this, RootComponent, FName(bCompact ? TEXT("CompactWall") : TEXT("BroodWall"), ++Number), Wall.GetCentre(), Wall.GetSize() / 100.0, true));
 	}
 
-	// Cover. Each piece also appears turned half way round the middle of the map, so that neither side has an advantage.
-	struct FPiece { FVector2D Location; FVector Size; };
-	const FPiece CoverPieces[] = {
-		// Around Crossing, and on the way there from the towers.
-		{ { 6400, 2200 }, { 2, 8, 2 } },
-		{ { 6700, -2100 }, { 3, 6, 2.5 } },
-		{ { 8300, 300 }, { 2, 10, 2.5 } },
-		{ { 10300, -1800 }, { 6, 6, 5 } },
-		{ { 10600, 2400 }, { 8, 2, 2 } },
-		{ { 2600, 7000 }, { 8, 2, 2 } },
-		{ { -2200, 7200 }, { 6, 3, 2.5 } },
-		{ { 400, 9300 }, { 6, 6, 6 } },
-		{ { 4200, 8900 }, { 2, 8, 2 } },
-		{ { -4300, 9200 }, { 2, 8, 2 } },
-		{ { 5600, 6200 }, { 5, 3, 3 } },
-		{ { -5800, 6400 }, { 5, 3, 3 } },
-		// The flanks.
-		{ { 1800, 12600 }, { 7, 2, 2.5 } },
-		{ { -3600, 13800 }, { 5, 5, 4 } },
-		{ { 6200, 12400 }, { 2, 7, 2 } },
-		{ { -8600, 12800 }, { 7, 2, 2 } },
-		{ { 11200, 13600 }, { 4, 4, 3 } },
-		{ { 16800, 12600 }, { 8, 3, 3 } },
-		{ { -15400, 13200 }, { 6, 6, 5 } },
-		// Around the towers.
-		{ { 9000, 5900 }, { 7, 2, 2 } },
-		{ { 7600, 7500 }, { 2, 5, 2.5 } },
-		{ { 11900, 9200 }, { 2, 7, 2 } },
-		{ { 10100, 11000 }, { 6, 2, 2.5 } },
-		{ { -9900, 5900 }, { 7, 2, 2 } },
-		{ { -11600, 7600 }, { 2, 5, 2.5 } },
-		{ { -7200, 9300 }, { 2, 7, 2 } },
-		// Between the towers and the outer bases, and in front of the homes.
-		{ { 14600, 6800 }, { 3, 7, 2.5 } },
-		{ { 17600, 7300 }, { 7, 2, 2 } },
-		{ { -15200, 6900 }, { 3, 7, 2.5 } },
-		{ { -19600, 7600 }, { 8, 3, 3 } },
-		{ { 21800, 8600 }, { 5, 5, 4 } },
-		{ { 25600, 2600 }, { 2, 8, 2 } },
-		{ { 26200, -3200 }, { 6, 2, 2.5 } },
-		{ { 27200, 7800 }, { 5, 5, 4 } },
-		{ { 26800, -8600 }, { 2, 8, 3 } },
-	};
+	// Painted on the ground. Each one is a little higher than the last, so that they don't flicker where they cross.
 	Number = 0;
-	for (const FPiece& Piece : CoverPieces)
+	for (const FPWRoad& Road : FPWMap::GetRoads())
 	{
-		for (const double Turn : { 1.0, -1.0 })
-		{
-			const FVector Location(Piece.Location.X * Turn, Piece.Location.Y * Turn, Piece.Size.Z * 50.0);
-			Cover.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("Cover"), ++Number), Location, Piece.Size, true));
-		}
+		const FVector Along = Road.To - Road.From;
+		const double Top = 2.0 + 0.2 * ++Number;
+		UStaticMeshComponent* Strip = PWBlocks::Add(*this, RootComponent, FName(TEXT("Road"), Number), (Road.From + Road.To) * 0.5 + FVector(0, 0, Top - 5.0),
+			FVector(Along.Size2D() / 100.0, Road.Width / 100.0, 0.1), false);
+		Strip->SetRelativeRotation(Along.Rotation());
+		Roads.Add(Strip);
 	}
+
+	Hills = PWBlocks::AddGroup(*this, RootComponent, TEXT("Hills"), true);
+	Rocks = PWBlocks::AddGroup(*this, RootComponent, TEXT("Rocks"), true);
+	Trunks = PWBlocks::AddGroup(*this, RootComponent, TEXT("Trunks"), true);
+	Crowns = PWBlocks::AddGroup(*this, RootComponent, TEXT("Crowns"), true);
+
 	// Out here nothing is lit by the lamps inside the buildings, which shine through the walls.
-	for (const TArray<TObjectPtr<UStaticMeshComponent>>* Blocks : { &Ground, &FarGround, &Edges, &CompactWalls, &BroodWalls, &Cover })
+	for (const TArray<TObjectPtr<UStaticMeshComponent>>* Blocks : { &Ground, &FarGround, &Edges, &CompactWalls, &BroodWalls, &Roads })
 	{
 		for (UStaticMeshComponent* Block : *Blocks)
 		{
 			Block->LightingChannels.bChannel1 = false;
 		}
 	}
+	for (UInstancedStaticMeshComponent* Group : { Hills.Get(), Rocks.Get(), Trunks.Get(), Crowns.Get() })
+	{
+		Group->LightingChannels.bChannel1 = false;
+	}
+}
+
+void APWBattlefield::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	TArray<FPWBox> Tiers;
+	for (const FPWHill& Hill : FPWMap::GetHills())
+	{
+		Tiers.Append(Hill.Tiers);
+	}
+	PWBlocks::Fill(Hills, Tiers);
+	PWBlocks::Fill(Rocks, FPWMap::GetScatter().Rocks);
+	PWBlocks::Fill(Trunks, FPWMap::GetScatter().Trunks);
+	PWBlocks::Fill(Crowns, FPWMap::GetScatter().Crowns);
 }
 
 void APWBattlefield::BeginPlay()
 {
 	Super::BeginPlay();
-	for (UStaticMeshComponent* Piece : Ground)
+	for (int32 Index = 0; Index < Ground.Num(); ++Index)
 	{
-		PWBlocks::Paint(Piece, FLinearColor(0.16f, 0.2f, 0.11f));
+		PWBlocks::Paint(Ground[Index], FLinearColor(0.16f, 0.2f, 0.11f) * GroundShades[Index]);
 	}
 	for (UStaticMeshComponent* Piece : FarGround)
 	{
@@ -293,10 +243,14 @@ void APWBattlefield::BeginPlay()
 	{
 		PWBlocks::Paint(Edge, FLinearColor(0.12f, 0.12f, 0.13f));
 	}
-	for (UStaticMeshComponent* Piece : Cover)
+	for (UStaticMeshComponent* Road : Roads)
 	{
-		PWBlocks::Paint(Piece, FLinearColor(0.35f, 0.33f, 0.3f));
+		PWBlocks::Paint(Road, FLinearColor(0.24f, 0.2f, 0.14f));
 	}
+	PWBlocks::Paint(Hills, FLinearColor(0.27f, 0.23f, 0.17f));
+	PWBlocks::Paint(Rocks, FLinearColor(0.35f, 0.33f, 0.3f));
+	PWBlocks::Paint(Trunks, FLinearColor(0.16f, 0.1f, 0.06f));
+	PWBlocks::Paint(Crowns, FLinearColor(0.08f, 0.17f, 0.06f));
 	for (UStaticMeshComponent* Wall : CompactWalls)
 	{
 		PWBlocks::Paint(Wall, PWFaction::Color(EPWFaction::Compact) * 0.4f);
@@ -309,7 +263,7 @@ void APWBattlefield::BeginPlay()
 
 EPWFaction APWBattlefield::GetHomeAt(const FVector& Location)
 {
-	return Location.X < -HomeLine ? EPWFaction::Compact : Location.X > HomeLine ? EPWFaction::Brood : EPWFaction::None;
+	return FPWMap::GetHomeAt(Location);
 }
 
 FVector APWBattlefield::GetHomeCentre(EPWFaction Faction)
@@ -345,6 +299,7 @@ void APWBattlefield::SpawnVehiclePads()
 			AddPad(HomeLine + 1300.0, Flank * 7800.0, bCompact ? TSubclassOf<APWVehicle>(APWSupplyTruck::StaticClass()) : TSubclassOf<APWVehicle>(APWBearer::StaticClass()));
 			AddPad(HomeLine + 2300.0, Flank * 3900.0, bCompact ? TSubclassOf<APWVehicle>(APWGunship::StaticClass()) : TSubclassOf<APWVehicle>(APWWyrm::StaticClass()));
 		}
+		AddPad(HomeLine + 3200.0, 6000.0, bCompact ? TSubclassOf<APWVehicle>(APWTroopCarrier::StaticClass()) : TSubclassOf<APWVehicle>(APWBroodback::StaticClass()));
 	}
 }
 
@@ -357,7 +312,7 @@ APWCapturePoint* APWBattlefield::PlaceBase(UWorld* World, int32 Index, bool bHiv
 	const double Turn = Base.bTurned ? 180.0 : 0.0;
 	UClass* Kind = Base.bMain ? (bHive ? APWHive::StaticClass() : APWMainBase::StaticClass()) : bHive ? APWSpire::StaticClass() : APWTower::StaticClass();
 	APWCapturePoint* Point = World->SpawnActor<APWCapturePoint>(Kind, Base.Place, FRotator(0.0, Turn, 0.0));
-	Point->SetUp(Index, Base.Name, Base.Side, Base.Side, Base.Links);
+	Point->SetUp(Index, Base.Name, Base.Holder, Base.HomeOf, Base.Links);
 	for (const FPWSpawnPlace& Place : Site.Layout->Spawns)
 	{
 		const FVector Location = Site.ToWorld(Place.Place) + FVector(0.0, 0.0, SpawnHeight);
@@ -410,12 +365,21 @@ void APWBattlefield::Rebuild(APWCapturePoint& Old, bool bHive)
 			It->Destroy();
 		}
 	}
+	// The pad in the courtyard goes with the building. Those outside the walls stay.
 	APWVehiclePad* OldPad = nullptr;
+	TArray<APWVehiclePad*> OutsidePads;
 	for (TActorIterator<APWVehiclePad> It(World); It; ++It)
 	{
 		if (It->GetBase() == &Old)
 		{
-			OldPad = *It;
+			if (IsInside(It->GetActorLocation()))
+			{
+				OldPad = *It;
+			}
+			else
+			{
+				OutsidePads.Add(*It);
+			}
 		}
 	}
 	APWCapturePoint* New = PlaceBase(World, Index, bHive);
@@ -430,6 +394,10 @@ void APWBattlefield::Rebuild(APWCapturePoint& Old, bool bHive)
 			}
 		}
 		OldPad->Destroy();
+	}
+	for (APWVehiclePad* Pad : OutsidePads)
+	{
+		Pad->MoveToBase(New);
 	}
 	Old.Destroy();
 
@@ -497,7 +465,19 @@ void APWBattlefield::SpawnBases()
 	constexpr double SpawnHeight = 100.0;
 	for (int32 Index = 0; Index < GetPlan().Num(); ++Index)
 	{
-		PlaceBase(World, Index, GetPlan()[Index].bHive);
+		APWCapturePoint* Point = PlaceBase(World, Index, GetPlan()[Index].bHive);
+		if (!GetPlan()[Index].bMain)
+		{
+			continue;
+		}
+		// The next base is a long way off, so there is a ride to it outside the walls.
+		const auto AddPad = [World, Point](const FVector& Place, TSubclassOf<APWVehicle> CompactClass, TSubclassOf<APWVehicle> BroodClass)
+		{
+			const FRotator FacingMiddle(0.0, Place.X > 0.0 ? 180.0 : 0.0, 0.0);
+			World->SpawnActor<APWVehiclePad>(Place, FacingMiddle)->SetUpAtBase(Point, CompactClass, BroodClass);
+		};
+		AddPad(FPWMap::GetTransportPad(Index), APWTroopCarrier::StaticClass(), APWBroodback::StaticClass());
+		AddPad(FPWMap::GetFlyerPad(Index), APWGunship::StaticClass(), APWWyrm::StaticClass());
 	}
 
 	// 32 spots in each home, for the 64 players of the prototype.

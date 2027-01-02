@@ -12,6 +12,7 @@
 #include "PWGameMode.h"
 #include "PWGameState.h"
 #include "PWHealthComponent.h"
+#include "PWPlayerState.h"
 #include "PWRiderComponent.h"
 #include "PWSupplyVehicle.h"
 #include "PWUseComponent.h"
@@ -157,12 +158,21 @@ void APWHUD::DrawRide(const APWCharacter& Soldier, float Scale)
 	{
 		DrawSupplies(*Supply, Scale);
 	}
-	else
+	else if (Gun.Rules.bArmed)
 	{
 		// Red means that the gun can't point there.
 		DrawCrosshair(Rider.IsInCone() ? FLinearColor(1.0f, 1.0f, 1.0f, 0.85f) : FLinearColor(1.0f, 0.1f, 0.05f, 0.85f), Scale);
 		DrawAmmo(FString::Printf(TEXT("%s  %s"), *Gun.Rules.Name, Gun.Local.IsReloading(Now)
 			? TEXT("RELOADING") : *FString::Printf(TEXT("%d / %d"), Gun.Local.Ammo, Gun.Local.MagazineSize)), Scale);
+	}
+	else
+	{
+		int32 Aboard = 0;
+		for (int32 Seat = 0; Seat < Vehicle.GetSeatCount(); ++Seat)
+		{
+			Aboard += Vehicle.IsSeatTaken(Seat) ? 1 : 0;
+		}
+		DrawAmmo(FString::Printf(TEXT("%s  %d / %d aboard"), *Gun.Rules.Name, Aboard, Vehicle.GetSeatCount()), Scale);
 	}
 	DrawBar(Vehicle.GetHealth()->GetHealth(), Vehicle.GetHealth()->GetMaxHealth(), Scale);
 
@@ -173,7 +183,7 @@ void APWHUD::DrawRide(const APWCharacter& Soldier, float Scale)
 	}
 	if (Vehicle.GetSeatCount() > 1)
 	{
-		Keys += Vehicle.FindFreeSeat() == INDEX_NONE ? TEXT("(other seat taken)    ") : TEXT("F: change seat    ");
+		Keys += Vehicle.FindFreeSeat() == INDEX_NONE ? TEXT("(no other seat free)    ") : TEXT("F: change seat    ");
 	}
 	// Above the health bar, so that nothing covers the vehicle.
 	DrawShadowedText(FString::Printf(TEXT("%s    %sE: get out"), *Vehicle.GetDisplayName(), *Keys), FLinearColor::White, 50.0f * Scale, Canvas->ClipY - 165.0f * Scale, 1.3f * Scale);
@@ -224,6 +234,12 @@ void APWHUD::DrawDeath(float Scale)
 	const double SecondsLeft = RespawnTime - GetWorld()->GetTimeSeconds();
 	DrawCentredText(FString::Printf(TEXT("KILLED BY %s%s"), *KillerName, bByOwnSide ? TEXT(" (your own side)") : TEXT("")), FLinearColor(1.0f, 0.1f, 0.05f), Canvas->ClipY * 0.4f, 2.0f * Scale);
 	DrawCentredText(FString::Printf(TEXT("Respawning in %d"), FMath::Max(0, FMath::CeilToInt32(SecondsLeft))), FLinearColor::White, Canvas->ClipY * 0.4f + 60.0f * Scale, 1.5f * Scale);
+	const APWPlayerState* State = GetOwningPlayerController()->GetPlayerState<APWPlayerState>();
+	if (State)
+	{
+		DrawCentredText(State->bSpawnNearVehicles ? TEXT("At the closest main base, near vehicles    V: at the front instead")
+			: TEXT("At the front    V: at a main base with vehicles instead"), FLinearColor::White, Canvas->ClipY * 0.4f + 160.0f * Scale, 1.3f * Scale);
+	}
 	if (!SlowBase.IsEmpty())
 	{
 		DrawCentredText(FString::Printf(TEXT("%s has no power, so this takes longer"), *SlowBase), NoPowerColor, Canvas->ClipY * 0.4f + 110.0f * Scale, 1.3f * Scale);
@@ -232,7 +248,9 @@ void APWHUD::DrawDeath(float Scale)
 
 void APWHUD::DrawBases(float Scale)
 {
-	const TArray<APWCapturePoint*> Points = APWCapturePoint::GetAll(GetWorld());
+	TArray<APWCapturePoint*> Points = APWCapturePoint::GetAll(GetWorld());
+	// From west to east, as on the map.
+	Points.Sort([](const APWCapturePoint& A, const APWCapturePoint& B) { return A.GetActorLocation().X < B.GetActorLocation().X; });
 	const float Width = 175.0f * Scale;
 	const float Height = 34.0f * Scale;
 	const float Middle = Canvas->ClipX / 2.0f;
@@ -354,6 +372,18 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 				PWFaction::TextColor(Soldier.GetFaction()), Screen.X, Screen.Y, 1.3f * Scale);
 		}
 	}
+	// A supply vehicle fills up at home, which is a long way off.
+	const APWSupplyVehicle* Supply = Cast<APWSupplyVehicle>(Soldier.GetRider()->GetVehicle());
+	if (Supply && Supply->GetCargo() <= 0.0f && APWBattlefield::GetHomeAt(Soldier.GetActorLocation()) != Soldier.GetFaction())
+	{
+		const FVector Home = APWBattlefield::GetHomeCentre(Soldier.GetFaction());
+		const FVector Screen = Project(Home + FVector(0, 0, 600));
+		if (Screen.Z > 0.0)
+		{
+			DrawTextAt(FString::Printf(TEXT("HOME  %.0f m"), FVector::Dist2D(Home, Soldier.GetActorLocation()) / 100.0),
+				PWFaction::TextColor(Soldier.GetFaction()), Screen.X, FMath::Max(Screen.Y, 165.0 * Scale), 1.3f * Scale);
+		}
+	}
 	// A marker that would land on another one moves down below it.
 	const float MarkerWidth = 340.0f * Scale;
 	const float MarkerHeight = 34.0f * Scale;
@@ -410,7 +440,8 @@ void APWHUD::DrawUse(const APWCharacter& Soldier, float Scale)
 		}
 		if (const APWVehicle* Vehicle = Soldier.GetRider()->FindVehicle())
 		{
-			const TCHAR* What = Vehicle->FindFreeSeat() > 0 ? TEXT("be the gunner of") : Vehicle->Flies() ? TEXT("fly") : TEXT("drive");
+			const int32 Seat = Vehicle->FindFreeSeat();
+			const TCHAR* What = Seat >= APWVehicle::MaxGuns ? TEXT("ride in") : Seat > 0 ? TEXT("be the gunner of") : Vehicle->Flies() ? TEXT("fly") : TEXT("drive");
 			DrawCentredText(FString::Printf(TEXT("Press E to %s the %s"), What, *Vehicle->GetDisplayName()), FLinearColor::White, Canvas->ClipY * 0.62f, 1.4f * Scale);
 		}
 		return;

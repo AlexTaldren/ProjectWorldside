@@ -20,9 +20,10 @@
 
 APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 {
-	constexpr double WalkToEmpty = 16000.0; // From a gate to the pads in the home behind it.
+	constexpr double WalkToEmpty = 30000.0; // From a tower to the pads at its main base.
 	constexpr double WalkToCrewed = 2500.0;
 	constexpr double SlowEnough = 300.0;
+	const bool bFar = IsGoalFar(Soldier.GetActorLocation());
 	// A test of supplies needs the bots to walk there from anywhere.
 	const double WalkToFree = bLovesSupplies ? TNumericLimits<double>::Max() : WalkToEmpty;
 	APWVehicle* Best = nullptr;
@@ -40,6 +41,11 @@ APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 		{
 			continue;
 		}
+		// Nobody needs a lift to a place close by, and a test of vehicles is about those that fight.
+		if (It->IsTransport() && (!bFar || bLovesVehicles))
+		{
+			continue;
+		}
 		const double Distance = FVector::Dist2D(It->GetActorLocation(), Soldier.GetActorLocation());
 		const bool bOnGround = FMath::Abs(It->GetActorLocation().Z - Soldier.GetActorLocation().Z) < 400.0;
 		bool bWorthIt = false;
@@ -48,7 +54,7 @@ APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 			// Anyone close by helps out a driver who has stopped, which is how a person gets a gunner.
 			bWorthIt = Distance < WalkToCrewed && bOnGround && It->GetVelocity().SizeSquared() < SlowEnough * SlowEnough;
 		}
-		else if (bWantsVehicle && Distance < WalkToFree)
+		else if ((bWantsVehicle || bFar) && Distance < WalkToFree)
 		{
 			// Leave one of each kind for people, unless this is a test.
 			bWorthIt = bLovesVehicles || bLovesSupplies;
@@ -66,6 +72,59 @@ APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 	return Best;
 }
 
+bool FPWBotBrain::IsGoalFar(const FVector& From) const
+{
+	constexpr double TooFarToWalk = 40000.0;
+	const APWCapturePoint* Base = Goal.Get();
+	return Base && FVector::Dist2D(Base->GetActorLocation(), From) > TooFarToWalk;
+}
+
+bool FPWBotBrain::RideTransport(APWCharacter& Soldier, APWVehicle& Vehicle, float DeltaSeconds)
+{
+	constexpr float WaitForFriends = 15.0f;
+	constexpr float LongestStop = 30.0f;
+	constexpr double DropOff = 1500.0;
+	constexpr double NearBase = 15000.0;
+	UPWRiderComponent& Rider = *Soldier.GetRider();
+	const FVector Location = Vehicle.GetActorLocation();
+	const bool bSlow = Vehicle.GetVelocity().SizeSquared2D() < 200.0 * 200.0;
+	SecondsRiding += DeltaSeconds;
+	SecondsParked = bSlow ? SecondsParked + DeltaSeconds : 0.0f;
+	bool bGetOut = false;
+	if (Rider.GetSeat() == 0)
+	{
+		const APWCapturePoint* Base = Goal.Get();
+		const FVector Place = Base ? FindFiringPlace(*Base, Location) : Location;
+		const bool bThere = Base && FVector::Dist2D(Place, Location) < DropOff;
+		// Wait a little at the start, so that others can get in.
+		if (!Base || bThere || (SecondsRiding < WaitForFriends && Vehicle.FindFreeSeat() != INDEX_NONE))
+		{
+			Rider.SetDrive(0.0, 0.0);
+		}
+		else
+		{
+			DriveOnGround(Soldier, Vehicle, Place, DropOff * 0.8, DeltaSeconds);
+		}
+		bGetOut = (bThere && bSlow) || SecondsParked > LongestStop;
+	}
+	else
+	{
+		// Out where there is something to do, or when nobody drives on. A person at the wheel may stop anywhere.
+		if (bSlow && SecondsRiding > 3.0f)
+		{
+			for (TActorIterator<APWCapturePoint> It(Soldier.GetWorld()); It && !bGetOut; ++It)
+			{
+				bGetOut = It->IsGoalFor(Soldier.GetFaction()) && FVector::Dist2D(It->GetActorLocation(), Location) < NearBase;
+			}
+		}
+		bGetOut |= SecondsParked > LongestStop;
+	}
+	// Each try is a fresh press of the key.
+	Soldier.GetUse()->SetHeld(bGetOut && !Soldier.GetUse()->IsHeld());
+	SecondsOnFoot = 30.0f;
+	return Rider.GetSeat() != 1;
+}
+
 void FPWBotBrain::TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, float DeltaSeconds)
 {
 	if (APWSupplyVehicle* Supply = Cast<APWSupplyVehicle>(&Vehicle))
@@ -76,10 +135,19 @@ void FPWBotBrain::TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, floa
 	UPWRiderComponent& Rider = *Soldier.GetRider();
 	const AActor* Enemy = IsTargetAlive(Target.Get()) ? Target.Get() : nullptr;
 
+	if (Vehicle.IsTransport())
+	{
+		if (!RideTransport(Soldier, Vehicle, DeltaSeconds))
+		{
+			FireGun(Soldier, Vehicle, Enemy, DeltaSeconds);
+		}
+		return;
+	}
+
 	// A gunner whose driver has gone waits a while, since a person may have got out to take a base. Then it takes the wheel.
 	const bool bDriverless = Rider.GetSeat() != 0 && !Vehicle.IsSeatTaken(0);
 	SecondsAlone = bDriverless ? SecondsAlone + DeltaSeconds : 0.0f;
-	constexpr float TestRide = 30.0f;
+	constexpr float TestRide = 150.0f; // Long enough to meet the other side on the way.
 	SecondsRiding += DeltaSeconds;
 	const bool bEndTest = bLovesVehicles && SecondsRiding > TestRide && !Vehicle.Flies();
 	// A vehicle can't take a base. Fire at it for a while, then walk in.
@@ -258,12 +326,20 @@ void FPWBotBrain::DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, cons
 
 void FPWBotBrain::Fly(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, const AActor* Enemy, float DeltaSeconds)
 {
-	constexpr double CruiseHeight = 2800.0; // Well above the tallest block.
-	constexpr double SafeHeight = 2000.0; // Above the towers.
+	// Over a fight, and above the hills on the way there.
+	constexpr double FightHeight = 2800.0;
+	constexpr double TravelHeight = 6000.0;
+	constexpr double SafeToFight = 2000.0; // Above the towers.
+	constexpr double SafeToTravel = 4800.0;
+	constexpr double Around = 15000.0;
 	constexpr double OrbitRadius = 4500.0;
 	constexpr double OrbitDegreesPerSecond = 12.0;
 	UPWRiderComponent& Rider = *Soldier.GetRider();
 	const FVector Location = Vehicle.GetActorLocation();
+
+	const bool bTravel = FVector::Dist2D(Location, Destination) > Around;
+	const double CruiseHeight = bTravel ? TravelHeight : FightHeight;
+	const double SafeHeight = bTravel ? SafeToTravel : SafeToFight;
 
 	// Circle the base, and face the enemy when there is one.
 	OrbitAngle = FMath::Fmod(OrbitAngle + OrbitDegreesPerSecond * DeltaSeconds, 360.0);

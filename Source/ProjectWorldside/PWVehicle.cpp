@@ -88,7 +88,7 @@ UStaticMeshComponent* APWVehicle::AddBlock(const FName& Name, const FVector& Loc
 
 USceneComponent* APWVehicle::AddSeat(const FPWGunRules& Rules)
 {
-	check(Guns.Num() < MaxSeats);
+	check(Guns.Num() < MaxGuns);
 	FGun Gun;
 	Gun.Rules = Rules;
 	Gun.Local = Rules.Ammo;
@@ -103,6 +103,18 @@ USceneComponent* APWVehicle::AddSeat(const FPWGunRules& Rules)
 	Part->SetRelativeLocation(Rules.Pivot);
 	GunParts.Add(Part);
 	return Part;
+}
+
+void APWVehicle::AddPassengers(int32 Count)
+{
+	check(Guns.Num() == MaxGuns && Guns.Num() + Count <= MaxSeats);
+	FGun Gun;
+	Gun.Rules.Name = TEXT("Passenger");
+	Gun.Rules.bArmed = false;
+	for (int32 Number = 0; Number < Count; ++Number)
+	{
+		Guns.Add(Gun);
+	}
 }
 
 void APWVehicle::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -157,10 +169,11 @@ bool APWVehicle::IsAlive() const
 
 // --- Seats ---
 
-int32 APWVehicle::FindFreeSeat() const
+int32 APWVehicle::FindFreeSeat(int32 After) const
 {
-	for (int32 Seat = 0; Seat < Guns.Num(); ++Seat)
+	for (int32 Step = 1; Step <= Guns.Num(); ++Step)
 	{
+		const int32 Seat = (After + Step) % Guns.Num();
 		if (!IsSeatTaken(Seat))
 		{
 			return Seat;
@@ -211,7 +224,7 @@ bool APWVehicle::Enter(APWCharacter& Soldier)
 bool APWVehicle::SwapSeat(APWCharacter& Soldier)
 {
 	const int32 From = Soldier.GetRider()->GetSeat();
-	const int32 To = FindFreeSeat();
+	const int32 To = FindFreeSeat(From);
 	if (!HasAuthority() || Soldier.GetRider()->GetVehicle() != this || To == INDEX_NONE)
 	{
 		return false;
@@ -252,7 +265,10 @@ FVector APWVehicle::FindExit() const
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PWVehicleExit), false, this);
 	FCollisionQueryParams WithHull(SCENE_QUERY_STAT(PWVehicleExit), false);
-	for (const FVector& Offset : { FVector(0, -Side, Height), FVector(0, Side, Height), FVector(-End, 0, Height), FVector(End, 0, Height), FVector(0, 0, Top) })
+	const double Apart = 2.0 * Radius + 20.0; // Room for a whole squad that gets out at once.
+	for (const FVector& Offset : { FVector(0, -Side, Height), FVector(0, Side, Height), FVector(-Apart, -Side, Height), FVector(-Apart, Side, Height),
+		FVector(Apart, -Side, Height), FVector(Apart, Side, Height), FVector(-End, 0, Height), FVector(-End, -Apart, Height), FVector(-End, Apart, Height),
+		FVector(End, 0, Height), FVector(0, 0, Top) })
 	{
 		const FVector Spot = Center + Facing.RotateVector(Offset);
 		FHitResult Wall;
@@ -347,7 +363,7 @@ void APWVehicle::Tick(float DeltaSeconds)
 		Net.Location = State.Location;
 		Net.Velocity = State.Velocity;
 		Net.Yaw = FRotator::CompressAxisToShort(State.Yaw);
-		for (int32 Seat = 0; Seat < Guns.Num(); ++Seat)
+		for (int32 Seat = 0; Seat < GunParts.Num(); ++Seat)
 		{
 			const FRotator Aim = Aims[Seat].Rotation();
 			Net.AimYaw[Seat] = FRotator::CompressAxisToShort(Aim.Yaw);
@@ -493,7 +509,7 @@ void APWVehicle::MoveState(double Seconds)
 void APWVehicle::OnRep_Net()
 {
 	NetTime = GetWorld()->GetTimeSeconds();
-	for (int32 Seat = 0; Seat < Guns.Num(); ++Seat)
+	for (int32 Seat = 0; Seat < GunParts.Num(); ++Seat)
 	{
 		Aims[Seat] = FRotator(FRotator::DecompressAxisFromShort(Net.AimPitch[Seat]), FRotator::DecompressAxisFromShort(Net.AimYaw[Seat]), 0.0).Vector();
 	}
@@ -559,6 +575,10 @@ FVector APWVehicle::GetCameraLocation(const FRotator& View) const
 
 void APWVehicle::StartUsingGun(int32 Seat)
 {
+	if (!IsArmed(Seat))
+	{
+		return;
+	}
 	FPWWeaponState& Local = Guns[Seat].Local;
 	Local.Ammo = FMath::Min<int32>(AmmoLeft[Seat], Local.MagazineSize);
 	Local.ReloadEndTime = -1.0;
@@ -583,7 +603,7 @@ bool APWVehicle::CanPoint(int32 Seat, const FVector& Direction, double ExtraDegr
 
 void APWVehicle::SetAim(int32 Seat, const FVector& Direction)
 {
-	if (CanPoint(Seat, Direction))
+	if (Seat < MaxGuns && CanPoint(Seat, Direction))
 	{
 		Aims[Seat] = Direction;
 	}

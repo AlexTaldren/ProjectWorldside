@@ -75,7 +75,7 @@ struct FPWVehicleNet
 /**
  * A vehicle, or a creature big enough to ride. The kinds are in PWVehicles.h, which picks their numbers and looks.
  *
- * Seat 0 steers and has the first gun. Seat 1, if there is one, has the second gun. Whoever rides stays the same soldier,
+ * Seat 0 steers and has the first gun. Seat 1, if there is one, has the second gun. Any others are for passengers. Whoever rides stays the same soldier,
  * hidden and carried along, and UPWRiderComponent passes their controls on. The driver's PC moves the vehicle straight
  * away, the server works out the same movement itself, and everyone else sees a smoothed copy.
  */
@@ -94,8 +94,11 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual FVector GetVelocity() const override { return State.Velocity; }
 
-	/** The replicated arrays below and in FPWVehicleNet have this size too. */
-	static constexpr int32 MaxSeats = 2;
+	/** One bit of TakenSeats each. */
+	static constexpr int32 MaxSeats = 8;
+
+	/** Only the first seats can have a gun. The replicated arrays below and in FPWVehicleNet have this size too. */
+	static constexpr int32 MaxGuns = 2;
 
 	/** How close to the hull a soldier must be to get in. */
 	static constexpr double EnterRange = 250.0;
@@ -111,8 +114,14 @@ public:
 	bool IsSeatTaken(int32 Seat) const { return (TakenSeats & (1 << Seat)) != 0; }
 	bool HasCrew() const { return TakenSeats != 0; }
 
-	/** The first free seat, or -1. */
-	int32 FindFreeSeat() const;
+	/** The first free seat after this one, going round, or -1. */
+	int32 FindFreeSeat(int32 After = -1) const;
+
+	/** Whether someone in this seat can shoot. */
+	bool IsArmed(int32 Seat) const { return Guns[Seat].Rules.bArmed; }
+
+	/** Made to bring soldiers to a fight. */
+	bool IsTransport() const { return Guns.Num() > MaxGuns; }
 
 	/** How far a place is from the outside of the hull. */
 	double DistanceToHull(const FVector& Location) const;
@@ -200,6 +209,9 @@ protected:
 
 	/** Adds a seat with a gun, and returns the part that turns with it. */
 	USceneComponent* AddSeat(const FPWGunRules& Rules);
+
+	/** Adds seats without guns. Call it after AddSeat. */
+	void AddPassengers(int32 Count);
 
 	void SetCamera(double Distance, double Height) { CameraDistance = Distance; CameraHeight = Height; }
 
@@ -292,14 +304,14 @@ private:
 
 	/** Server only: who sits where. */
 	UPROPERTY()
-	TObjectPtr<APWCharacter> Riders[2];
+	TObjectPtr<APWCharacter> Riders[8];
 
 	TWeakObjectPtr<UPWRiderComponent> LocalDriver;
 
 	TArray<FGun> Guns;
 	TArray<FRound> Rounds;
 	TArray<FLinearColor> BlockColors;
-	FVector Aims[MaxSeats] = { FVector::ForwardVector, FVector::ForwardVector };
+	FVector Aims[MaxGuns] = { FVector::ForwardVector, FVector::ForwardVector };
 
 	FString DisplayName;
 	EPWFaction Faction = EPWFaction::None;

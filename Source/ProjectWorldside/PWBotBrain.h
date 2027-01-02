@@ -49,6 +49,12 @@ private:
 	void TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, float DeltaSeconds);
 	void DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, double CloseEnough, float DeltaSeconds);
 
+	/** At the wheel or in the back of a vehicle that brings soldiers to a fight. Returns false for the gunner, who has a gun to look after. */
+	bool RideTransport(APWCharacter& Soldier, APWVehicle& Vehicle, float DeltaSeconds);
+
+	/** Whether what this bot wants is too far to walk. */
+	bool IsGoalFar(const FVector& From) const;
+
 	/** Brings energy to a base that runs low, and goes home for more. */
 	void DriveSupplies(APWCharacter& Soldier, APWSupplyVehicle& Vehicle, float DeltaSeconds);
 

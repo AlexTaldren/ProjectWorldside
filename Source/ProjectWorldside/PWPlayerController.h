@@ -56,9 +56,14 @@ private:
 	void StopUse();
 	void SwitchFaction();
 	void SwapSeat();
+	void ChangeSpawn();
 
 	UFUNCTION(Server, Reliable)
 	void ServerSwitchFaction();
+
+	/** Where the next soldier appears: at the front, or near vehicles. */
+	UFUNCTION(Server, Reliable)
+	void ServerChangeSpawn();
 
 	APWCharacter* GetSoldier() const;
 
@@ -97,6 +102,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> SwapSeatAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ChangeSpawnAction;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Worldside")
 	float LookSensitivity = 2.5f;

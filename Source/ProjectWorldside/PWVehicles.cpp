@@ -254,6 +254,106 @@ APWWyrm::APWWyrm()
 	AddSeat(Acid);
 }
 
+APWTroopCarrier::APWTroopCarrier()
+{
+	FPWDriveRules Rules;
+	Rules.TopSpeed = 1900.0;
+	Rules.ReverseSpeed = 700.0;
+	Rules.Acceleration = 700.0;
+	Rules.Braking = 1600.0;
+	Rules.TurnRate = 75.0;
+	Rules.Radius = 160.0;
+	SetUp(EPWFaction::Compact, TEXT("Troop Carrier"), 800.0f, 0.3f, Rules);
+	ShapeHull(FVector(6.4, 3.0, 2.4), FVector(0, 0, -35));
+	SetCamera(1300.0, 360.0);
+
+	AddBlock(TEXT("Hull"), FVector(-30, 0, -30), FVector(5.6, 2.6, 1.5), Plate);
+	AddBlock(TEXT("Nose"), FVector(275, 0, -55), FVector(0.9, 2.4, 0.9), Plate);
+	AddBlock(TEXT("Windscreen"), FVector(255, 0, 20), FVector(0.1, 2.0, 0.4), Glass);
+	AddBlock(TEXT("Band"), FVector(-30, 0, 20), FVector(5.65, 2.65, 0.2), Ochre);
+	AddBlock(TEXT("Ramp"), FVector(-318, 0, -40), FVector(0.15, 2.0, 1.2), Ochre);
+	int32 Number = 0;
+	for (const double Along : { -210.0, -70.0, 70.0, 210.0 })
+	{
+		for (const double Side : { -1.0, 1.0 })
+		{
+			AddBlock(FName(TEXT("Wheel"), ++Number), FVector(Along, Side * 135.0, -115), FVector(0.9, 0.4, 0.9), Dark);
+		}
+	}
+
+	FPWGunRules Driver;
+	Driver.Name = TEXT("Driver");
+	Driver.bArmed = false;
+	AddSeat(Driver);
+
+	FPWGunRules Roof;
+	Roof.Name = TEXT("Machine gun");
+	Roof.Ammo = Magazine(100, 600.0, 4.0);
+	Roof.SoldierDamage = 14.0f;
+	Roof.VehicleDamage = 6.0f;
+	Roof.Speed = 30000.0;
+	Roof.Gravity = 490.0;
+	Roof.FlightSeconds = 1.5;
+	Roof.Pivot = FVector(80, 0, 85);
+	Roof.Barrel = 130.0;
+	Roof.Color = FColor(255, 220, 120);
+	USceneComponent* RoofGun = AddSeat(Roof);
+	AddBlock(TEXT("RoofMount"), FVector(0, 0, 0), FVector(0.7, 0.5, 0.4), Ochre, RoofGun);
+	AddBlock(TEXT("RoofBarrel"), FVector(70, 0, 5), FVector(1.1, 0.1, 0.1), Dark, RoofGun);
+	AddPassengers(6);
+}
+
+APWBroodback::APWBroodback()
+{
+	FPWDriveRules Rules;
+	Rules.TopSpeed = 1800.0;
+	Rules.ReverseSpeed = 700.0;
+	Rules.Acceleration = 1000.0;
+	Rules.Braking = 2000.0;
+	Rules.TurnRate = 95.0;
+	Rules.Radius = 170.0;
+	SetUp(EPWFaction::Brood, TEXT("Broodback"), 900.0f, 0.3f, Rules);
+	ShapeHull(FVector(6.4, 3.0, 2.6), FVector(0, 0, -35));
+	SetCamera(1350.0, 400.0);
+
+	AddBlock(TEXT("Spine"), FVector(-20, 0, -10), FVector(5.4, 1.6, 1.0), Chitin);
+	AddBlock(TEXT("Cradle"), FVector(-60, 0, 45), FVector(4.2, 2.4, 0.3), Shell);
+	AddBlock(TEXT("RibLeft"), FVector(-60, -115, 75), FVector(4.2, 0.15, 0.6), Shell);
+	AddBlock(TEXT("RibRight"), FVector(-60, 115, 75), FVector(4.2, 0.15, 0.6), Shell);
+	AddBlock(TEXT("Glow"), FVector(-20, 0, -62), FVector(4.6, 1.2, 0.1), Amber);
+	AddBlock(TEXT("Head"), FVector(290, 0, 0), FVector(1.1, 1.0, 0.7), Shell);
+	AddBlock(TEXT("Eyes"), FVector(347, 0, 10), FVector(0.06, 0.8, 0.15), Amber);
+	int32 Number = 0;
+	for (const double Along : { -200.0, -70.0, 70.0, 200.0 })
+	{
+		for (const double Side : { -1.0, 1.0 })
+		{
+			AddBlock(FName(TEXT("Leg"), ++Number), FVector(Along, Side * 125.0, -95), FVector(0.3, 0.3, 1.5), Chitin);
+		}
+	}
+
+	FPWGunRules Handler;
+	Handler.Name = TEXT("Handler");
+	Handler.bArmed = false;
+	AddSeat(Handler);
+
+	FPWGunRules Spines;
+	Spines.Name = TEXT("Back spines");
+	Spines.Ammo = Regrowing(60, 540.0, 0.1, 1.2);
+	Spines.SoldierDamage = 14.0f;
+	Spines.VehicleDamage = 6.0f;
+	Spines.Speed = 12000.0;
+	Spines.Gravity = 490.0;
+	Spines.FlightSeconds = 2.0;
+	Spines.Pivot = FVector(120, 0, 120);
+	Spines.Barrel = 120.0;
+	Spines.Color = FColor(255, 120, 20);
+	USceneComponent* Organ = AddSeat(Spines);
+	AddBlock(TEXT("Organ"), FVector(0, 0, 0), FVector(0.6, 0.6, 0.5), Shell, Organ);
+	AddBlock(TEXT("Spout"), FVector(60, 0, 0), FVector(0.9, 0.25, 0.25), Amber, Organ);
+	AddPassengers(6);
+}
+
 APWSupplyTruck::APWSupplyTruck()
 {
 	FPWDriveRules Rules;
