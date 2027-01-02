@@ -83,6 +83,8 @@ East Gate is a **hive**, a round mound that the Brood has grown. It has the same
 instead of corridors, a door on each of its four sides, both vehicle gates towards one end, and a round main building. In there an open pit
 leads down to the spawn rooms, and the control room looks down into it.
 
+The two towers on that side are **spires**. Each ramp is on the other side from the one before, around a shaft that goes all the way down.
+
 A building keeps its layout when it is taken, but its look changes. The Brood infests what others have built: creep spreads from the
 console over walls, floors and ceilings in about 45 seconds (`PWCreep`). A hive in other hands dries out.
 

@@ -23,3 +23,9 @@ APWTower::APWTower()
 	BuildFrom(FPWLayout::GetTower());
 	GetEnergy()->Disable();
 }
+
+APWSpire::APWSpire()
+{
+	BuildFrom(FPWLayout::GetSpire());
+	GetEnergy()->Disable();
+}

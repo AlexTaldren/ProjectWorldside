@@ -149,6 +149,9 @@ void UPWBotSubsystem::Tour(APWPlayerController& Player, float DeltaSeconds)
 		{ 6, FVector(-650, 900, 570), FRotator(-15, -50, 0) },      // The control room above the pit
 		{ 6, FVector(0, -850, -230), FRotator(5, 90, 0) },          // The foot of the pit
 		{ 6, FVector(700, -700, -230), FRotator(0, 80, 0) },        // A spawn chamber
+		{ 4, FVector(-1500, -2800, 500), FRotator(3, 60, 0) },      // A spire, the Brood's tower
+		{ 4, FVector(-430, -560, 170), FRotator(0, 50, 0) },        // Its ground floor
+		{ 4, FVector(480, -440, 1370), FRotator(-5, 155, 0) },      // Its control room
 		{ 1, FVector(-1500, -2600, 500), FRotator(3, 58, 0) },      // A tower
 		{ 1, FVector(-500, -525, 170), FRotator(5, 0, 0) },         // Its ground floor
 		{ 1, FVector(525, -560, 170), FRotator(12, 90, 0) },        // Its stairs

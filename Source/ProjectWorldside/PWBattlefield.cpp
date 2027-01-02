@@ -61,8 +61,8 @@ const TArray<FPWPlannedBase>& APWBattlefield::GetPlan()
 		{ TEXT("Ridge Tower"), false, false, FVector(-9500, 8500, 0), false, EPWFaction::None, {} },
 		{ TEXT("Mill Tower"), false, false, FVector(-9500, -8500, 0), true, EPWFaction::None, {} },
 		{ TEXT("Crossing"), true, false, FVector(0, 0, 0), false, EPWFaction::None, { 0, 1, 2, 4, 5, 6 } },
-		{ TEXT("Quarry Tower"), false, false, FVector(9500, 8500, 0), false, EPWFaction::None, {} },
-		{ TEXT("Works Tower"), false, false, FVector(9500, -8500, 0), true, EPWFaction::None, {} },
+		{ TEXT("Quarry Tower"), false, true, FVector(9500, 8500, 0), false, EPWFaction::None, {} },
+		{ TEXT("Works Tower"), false, true, FVector(9500, -8500, 0), true, EPWFaction::None, {} },
 		{ TEXT("East Gate"), true, true, FVector(19000, 0, 0), true, EPWFaction::Brood, { 3, 4, 5 } },
 	};
 	return Plan;
@@ -74,7 +74,7 @@ TArray<FPWSite> APWBattlefield::GetSites()
 	for (const FPWPlannedBase& Base : GetPlan())
 	{
 		FPWSite Site;
-		Site.Layout = !Base.bMain ? &FPWLayout::GetTower() : Base.bHive ? &FPWLayout::GetHive() : &FPWLayout::GetMainBase();
+		Site.Layout = Base.bMain ? (Base.bHive ? &FPWLayout::GetHive() : &FPWLayout::GetMainBase()) : Base.bHive ? &FPWLayout::GetSpire() : &FPWLayout::GetTower();
 		Site.Place = Base.Place;
 		Site.bTurned = Base.bTurned;
 		Sites.Add(Site);
@@ -327,7 +327,7 @@ void APWBattlefield::SpawnBases()
 		const FPWPlannedBase& Base = Plan[Index];
 		const FPWSite& Site = Sites[Index];
 		const double Turn = Base.bTurned ? 180.0 : 0.0;
-		UClass* Kind = !Base.bMain ? APWTower::StaticClass() : Base.bHive ? APWHive::StaticClass() : APWMainBase::StaticClass();
+		UClass* Kind = Base.bMain ? (Base.bHive ? APWHive::StaticClass() : APWMainBase::StaticClass()) : Base.bHive ? APWSpire::StaticClass() : APWTower::StaticClass();
 		APWCapturePoint* Point = World->SpawnActor<APWCapturePoint>(Kind, Base.Place, FRotator(0.0, Turn, 0.0));
 		Point->SetUp(Index, Base.Name, Base.Side, Base.Side, Base.Links);
 		for (const FPWSpawnPlace& Place : Site.Layout->Spawns)

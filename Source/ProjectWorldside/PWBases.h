@@ -36,3 +36,13 @@ class APWTower : public APWCapturePoint
 public:
 	APWTower();
 };
+
+/** The Brood's outpost tower: a round spire. */
+UCLASS()
+class APWSpire : public APWCapturePoint
+{
+	GENERATED_BODY()
+
+public:
+	APWSpire();
+};

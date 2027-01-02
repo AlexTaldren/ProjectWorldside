@@ -939,6 +939,116 @@ namespace
 		return B.Out;
 	}
 
+	/**
+	 * A spire, the Brood's outpost tower: round, 17 metres across and four floors high. The ramps are on opposite sides, so on each floor
+	 * attackers have to cross from one half to the other. A shaft in the middle goes all the way down from the control room.
+	 */
+	FPWLayout BuildSpire()
+	{
+		constexpr double Cell = 50.0;
+		constexpr double Half = 850.0;
+		constexpr double Inner = 740.0;
+		constexpr double Up = FPWLayout::FloorHeight;
+		constexpr double Shaft = 120.0;
+		constexpr int32 Floors = 4;
+		FBuilder B;
+		B.Out.bHive = true;
+		B.Out.HalfSize = Half;
+
+		FCells Shell(Cell, Half);
+		Shell.Disc(true, 0, 0, Half);
+		Shell.Disc(false, 0, 0, Inner);
+		const auto IsWindow = [](double X, double Y) { return FMath::Min(FMath::Abs(X), FMath::Abs(Y)) < 100.0; };
+		FCells Windows = Shell;
+		Windows.Mark(false, [&](double X, double Y) { return !IsWindow(X, Y); });
+		FCells Door = Windows;
+		Door.Mark(false, [](double X, double Y) { return Y > 0.0 || FMath::Abs(X) > 100.0; });
+		FCells NoDoor = Windows;
+		NoDoor.Mark(false, [](double X, double Y) { return Y < 0.0 && FMath::Abs(X) < 100.0; });
+		Shell.Mark(false, IsWindow);
+		Shell.Build(B, 0, Floors * Up, EPWPaint::Wall);
+		NoDoor.Build(B, 0, 240, EPWPaint::Wall);
+		double Foot = 240.0;
+		for (int32 Level = 1; Level < Floors; ++Level)
+		{
+			Windows.Build(B, Foot, Up * Level + 110, EPWPaint::Wall);
+			Foot = Up * Level + 200;
+		}
+		Windows.Build(B, Foot, Floors * Up, EPWPaint::Wall);
+		B.Out.Doors.Add(FBuilder::Panel(FVector(-100, -805, 0), FVector(100, -785, 240)));
+		for (const double Side : { -1.0, 1.0 })
+		{
+			B.Box(FVector(Side * 110, -930, 0), FVector(Side * 190, -800, 290), EPWPaint::Trim);
+		}
+		const double Steps[3][2] = { { Half, 60 }, { 600, 260 }, { 300, 520 } };
+		Foot = Floors * Up;
+		for (const auto& Step : Steps)
+		{
+			FCells Top(Cell, Half);
+			Top.Disc(true, 0, 0, Step[0]);
+			Top.Build(B, Foot, Floors * Up + Step[1], EPWPaint::Partition);
+			Foot = Floors * Up + Step[1];
+		}
+
+		FCells Paving(Cell, Half);
+		Paving.Disc(true, 0, 0, Inner + Cell);
+		Paving.Rect(true, -100, -850, 100, 0);
+		Paving.Build(B, 0, 3, EPWPaint::Floor, false);
+		for (int32 Level = 1; Level < Floors; ++Level)
+		{
+			// Each ramp goes up through a hole on its own side.
+			const double Side = Level == 2 ? -1.0 : 1.0;
+			FCells Floor(Cell, Half);
+			Floor.Disc(true, 0, 0, Inner + Cell);
+			Floor.Rect(false, -Shaft, -Shaft, Shaft, Shaft);
+			Floor.Rect(false, FMath::Min(Side * 400, Side * 650), -250, FMath::Max(Side * 400, Side * 650), 250);
+			Floor.Build(B, Up * Level - Slab, Up * Level, EPWPaint::Floor);
+			const double Way = Level == 2 ? -1.0 : 1.0;
+			B.Stairs(FVector(Side * 525, -Way * 280, Up * (Level - 1)), FVector(0, Way * 530, 0), 250);
+		}
+
+		for (int32 Level = 0; Level < Floors; ++Level)
+		{
+			const double At = Up * Level;
+			for (const double Side : { -1.0, 1.0 })
+			{
+				if (Level < Floors - 1 && (Level > 0 || Side > 0.0))
+				{
+					// Ribs across the floor, each with an opening. The one inside the door is left out.
+					B.WallY(FMath::Min(Side * 150, Side * 740), FMath::Max(Side * 150, Side * 740), 0, 40, At, Ceiling, EPWPaint::Partition, { { Side * 440, 200 } });
+				}
+				B.Out.Lamps.Add(FVector(Side * 450, 450, At + 300));
+				B.Out.Lamps.Add(FVector(Side * 450, -450, At + 300));
+				for (const double Y : { -440.0, 440.0 })
+				{
+					B.Stop(FVector(Side * 430, Y, At));
+					B.Stop(FVector(Side * 120, Y, At));
+				}
+				B.Stop(FVector(Side * 260, 0, At));
+			}
+		}
+		B.Stop(FVector(120, -650, 0));
+		B.Stop(FVector(-120, -650, 0));
+		B.Stop(FVector(0, -680, 0));
+		B.Stop(FVector(0, -1350, 0), true, true);
+		for (const double X : { -1.0, 1.0 })
+		{
+			B.Stop(FVector(X * 1350, -1350, 0), true, true);
+			B.Stop(FVector(X * 1350, 1350, 0), true, true);
+			for (const double Y : { -1.0, 1.0 })
+			{
+				B.Spawn(X * 110, Y * 330, Up * 2, X > 0.0 ? 0.0 : 180.0);
+				B.Spawn(X * 250, Y * 560, Up * 2, X > 0.0 ? 0.0 : 180.0);
+			}
+			B.Out.SpawnMachines.Add(FVector(X * 200, 680, Up * 2));
+			B.Out.SpawnMachines.Add(FVector(X * 200, -680, Up * 2));
+		}
+		B.Crate(-150, 300, Up * 3, 220, 60, 110);
+		B.Crate(-150, -300, Up * 3, 220, 60, 110);
+		B.Out.Console = FVector(-420, 0, Up * 3);
+		return B.Out;
+	}
+
 	/** Cuts the part of a line that is over a box, seen from above. Returns false if none is. */
 	bool ClipAbove(const FPWBox& Box, double Grow, const FVector& From, const FVector& To, double& Enter, double& Leave)
 	{
@@ -1043,6 +1153,12 @@ const FPWLayout& FPWLayout::GetMainBase()
 const FPWLayout& FPWLayout::GetHive()
 {
 	static const FPWLayout Layout = BuildHive();
+	return Layout;
+}
+
+const FPWLayout& FPWLayout::GetSpire()
+{
+	static const FPWLayout Layout = BuildSpire();
 	return Layout;
 }
 

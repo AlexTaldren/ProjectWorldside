@@ -103,6 +103,7 @@ struct FPWLayout
 	static const FPWLayout& GetMainBase();
 	static const FPWLayout& GetHive();
 	static const FPWLayout& GetTower();
+	static const FPWLayout& GetSpire();
 
 	static constexpr double FloorHeight = 400.0;
 	static constexpr double HiveGate = -2200.0;
