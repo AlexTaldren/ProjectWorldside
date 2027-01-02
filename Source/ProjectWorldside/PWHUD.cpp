@@ -33,8 +33,15 @@ void APWHUD::ShowHitMarker(bool bKilled)
 void APWHUD::ShowDeath(const FString& InKillerName, bool bInByOwnSide)
 {
 	bByOwnSide = bInByOwnSide;
-	DeathTime = GetWorld()->GetTimeSeconds();
+	RespawnTime = GetWorld()->GetTimeSeconds() + APWGameMode::RespawnSeconds;
+	SlowBase.Empty();
 	KillerName = InKillerName;
+}
+
+void APWHUD::ShowRespawnDelay(float Seconds, const FString& BaseName)
+{
+	RespawnTime = GetWorld()->GetTimeSeconds() + Seconds;
+	SlowBase = BaseName;
 }
 
 void APWHUD::ShowTeamKill(const FString& VictimName)
@@ -214,9 +221,13 @@ void APWHUD::DrawStatus(const APWCharacter& Soldier, float Scale)
 
 void APWHUD::DrawDeath(float Scale)
 {
-	const double SecondsLeft = DeathTime + APWGameMode::RespawnSeconds - GetWorld()->GetTimeSeconds();
+	const double SecondsLeft = RespawnTime - GetWorld()->GetTimeSeconds();
 	DrawCentredText(FString::Printf(TEXT("KILLED BY %s%s"), *KillerName, bByOwnSide ? TEXT(" (your own side)") : TEXT("")), FLinearColor(1.0f, 0.1f, 0.05f), Canvas->ClipY * 0.4f, 2.0f * Scale);
 	DrawCentredText(FString::Printf(TEXT("Respawning in %d"), FMath::Max(0, FMath::CeilToInt32(SecondsLeft))), FLinearColor::White, Canvas->ClipY * 0.4f + 60.0f * Scale, 1.5f * Scale);
+	if (!SlowBase.IsEmpty())
+	{
+		DrawCentredText(FString::Printf(TEXT("%s has no power, so this takes longer"), *SlowBase), NoPowerColor, Canvas->ClipY * 0.4f + 110.0f * Scale, 1.3f * Scale);
+	}
 }
 
 void APWHUD::DrawBases(float Scale)

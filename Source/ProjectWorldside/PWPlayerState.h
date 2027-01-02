@@ -22,6 +22,9 @@ public:
 	/** Server only. New soldiers appear at the base closest to this. */
 	FVector LastDeathLocation = FVector::ZeroVector;
 
+	/** Server only: when that was. */
+	double LastDeathTime = -1000.0;
+
 	/** Server only. */
 	double LastSwitchTime = -1000.0;
 

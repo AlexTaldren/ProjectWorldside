@@ -103,7 +103,8 @@ Every main base holds up to 1000 energy. Towers need none. The blue strip under 
 
 - A soldier who appears at a base costs it 5, and a vehicle 50. Enemy cannons, bile, rockets and acid that hit it cost some too: a tank
   shell costs about 10. Rifles and machine guns cost nothing.
-- At zero the power fails: the shields drop, nobody can spawn there and its pad stops. It works again once the base has 100.
+- At zero the power fails: shields drop, soldiers wait 15 seconds to respawn there instead of 5, and its pad makes no vehicles.
+  All of it works again once the base has 100. Only losing the base stops respawning there.
 - A base that changes hands keeps what it had, and has at least 250.
 - Bring more with a Supply Truck (Compact) or a Bearer (Brood). Drive into one of your bases, stop, and press the left mouse button.
   A full load is 500 and takes 20 seconds, and you can get out meanwhile. Drive home to fill up again.

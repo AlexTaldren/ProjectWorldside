@@ -218,10 +218,6 @@ AActor* APWGameMode::ChooseBattleStart(AController* Player)
 		double Score = FMath::FRandRange(0.0, Variety);
 		if (const APWCapturePoint* Point = Spot->Point)
 		{
-			if (!Point->GetEnergy()->IsPowered())
-			{
-				continue;
-			}
 			if (Point->GetState().Holder != Faction || (Point->GetState().Attacker != EPWFaction::None && !Point->IsMainBase()) || Faction == EPWFaction::None)
 			{
 				continue;
@@ -314,6 +310,7 @@ void APWGameMode::SoldierKilled(APWCharacter& Victim, AController* Killer)
 	if (APWPlayerState* VictimState = VictimController ? VictimController->GetPlayerState<APWPlayerState>() : nullptr)
 	{
 		VictimState->LastDeathLocation = Victim.GetActorLocation();
+		VictimState->LastDeathTime = GetWorld()->GetTimeSeconds();
 	}
 	if (VictimController)
 	{
@@ -335,12 +332,31 @@ void APWGameMode::Respawn(TWeakObjectPtr<AController> WeakController)
 	{
 		return; // They left while waiting.
 	}
+	AActor* Start = ChoosePlayerStart(Controller);
+	const APWCharacter* Soldier = Controller->GetPawn<APWCharacter>();
+	const APWPlayerState* State = Controller->GetPlayerState<APWPlayerState>();
+	const APWSpawnSpot* Spot = Cast<APWSpawnSpot>(Start);
+	if (State && Spot && Spot->Point && !Spot->Point->GetEnergy()->IsPowered() && !(Soldier && Soldier->IsAlive()))
+	{
+		// Without power the spawn rooms still work, but slowly.
+		const float Left = static_cast<float>(State->LastDeathTime + NoPowerRespawnSeconds - GetWorld()->GetTimeSeconds());
+		if (Left > 0.1f)
+		{
+			if (APWPlayerController* Player = Cast<APWPlayerController>(Controller))
+			{
+				Player->ClientRespawnDelayed(Left, Spot->Point->GetDisplayName());
+			}
+			UE_LOG(LogWorldside, Log, TEXT("SLOW RESPAWN: %s waits %.0f more seconds for %s"), *GetPlayerLabel(Controller), Left, *Spot->Point->GetDisplayName());
+			RespawnLater(Controller, Left);
+			return;
+		}
+	}
 	if (APawn* Body = Controller->GetPawn())
 	{
 		Controller->UnPossess();
 		Body->Destroy();
 	}
-	RestartPlayer(Controller);
+	RestartPlayerAtPlayerStart(Controller, Start);
 	if (Controller->GetPawn())
 	{
 		UE_LOG(LogWorldside, Display, TEXT("RESPAWNED: %s"), *GetPlayerLabel(Controller));
