@@ -64,9 +64,9 @@ public:
 	/** How to walk or drive from anywhere to anywhere. For bots. */
 	static const FPWRouteMap& GetRoutes();
 
-private:
 	static TArray<FPWSite> GetSites();
 
+private:
 	/** The walls in front of both homes, each with three gates between its pieces. */
 	static TArray<FPWBox> GetHomeWalls();
 
