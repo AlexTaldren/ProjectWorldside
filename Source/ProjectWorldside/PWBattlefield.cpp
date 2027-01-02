@@ -53,15 +53,17 @@ namespace
 
 const TArray<FPWPlannedBase>& APWBattlefield::GetPlan()
 {
+	// The lattice links the main bases, and each home to the gate beside it. Towers aren't part of it, but
+	// a side needs one next to a main base before it can attack there. The towers in the middle of each half count for both bases there.
 	// The doors of the towers face the middle line, as far from one side as from the other.
 	static const TArray<FPWPlannedBase> Plan = {
-		{ TEXT("West Gate"), true, FVector(-19000, 0, 0), false, EPWFaction::Compact, { 1, 2 } },
-		{ TEXT("Ridge Tower"), false, FVector(-9500, 8500, 0), false, EPWFaction::None, { 0, 3, 4 } },
-		{ TEXT("Mill Tower"), false, FVector(-9500, -8500, 0), true, EPWFaction::None, { 0, 3, 5 } },
-		{ TEXT("Crossing"), true, FVector(0, 0, 0), false, EPWFaction::None, { 1, 2, 4, 5 } },
-		{ TEXT("Quarry Tower"), false, FVector(9500, 8500, 0), false, EPWFaction::None, { 1, 3, 6 } },
-		{ TEXT("Works Tower"), false, FVector(9500, -8500, 0), true, EPWFaction::None, { 2, 3, 6 } },
-		{ TEXT("East Gate"), true, FVector(19000, 0, 0), true, EPWFaction::Brood, { 4, 5 } },
+		{ TEXT("West Gate"), true, FVector(-19000, 0, 0), false, EPWFaction::Compact, { 1, 2, 3 } },
+		{ TEXT("Ridge Tower"), false, FVector(-9500, 8500, 0), false, EPWFaction::None, {} },
+		{ TEXT("Mill Tower"), false, FVector(-9500, -8500, 0), true, EPWFaction::None, {} },
+		{ TEXT("Crossing"), true, FVector(0, 0, 0), false, EPWFaction::None, { 0, 1, 2, 4, 5, 6 } },
+		{ TEXT("Quarry Tower"), false, FVector(9500, 8500, 0), false, EPWFaction::None, {} },
+		{ TEXT("Works Tower"), false, FVector(9500, -8500, 0), true, EPWFaction::None, {} },
+		{ TEXT("East Gate"), true, FVector(19000, 0, 0), true, EPWFaction::Brood, { 3, 4, 5 } },
 	};
 	return Plan;
 }

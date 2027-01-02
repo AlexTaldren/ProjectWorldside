@@ -7,6 +7,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerState.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Net/UnrealNetwork.h"
@@ -132,6 +134,7 @@ void APWCapturePoint::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(APWCapturePoint, DisplayName);
 	DOREPLIFETIME(APWCapturePoint, Index);
 	DOREPLIFETIME(APWCapturePoint, LinkMask);
+	DOREPLIFETIME(APWCapturePoint, AttackersNeeded);
 	DOREPLIFETIME(APWCapturePoint, HomeOf);
 }
 
@@ -218,18 +221,20 @@ bool APWCapturePoint::IsReachableBy(EPWFaction Faction) const
 	{
 		return false;
 	}
-	if (Faction == HomeOf)
+	if (!bMainBase)
 	{
 		return true;
 	}
+	bool bLinked = State.Holder == EPWFaction::None || Faction == HomeOf;
+	bool bHasTower = false;
 	for (TActorIterator<APWCapturePoint> It(GetWorld()); It; ++It)
 	{
 		if (IsLinkedTo(**It) && It->State.Holder == Faction)
 		{
-			return true;
+			(It->bMainBase ? bLinked : bHasTower) = true;
 		}
 	}
-	return false;
+	return bLinked && bHasTower;
 }
 
 FVector APWCapturePoint::GetConsoleLocation() const
@@ -243,18 +248,6 @@ bool APWCapturePoint::IsNearConsole(const FVector& Location, double Range) const
 	constexpr double SoldierMiddle = 90.0;
 	const FVector Place = GetConsoleLocation();
 	return FMath::Abs(Location.Z - SoldierMiddle - Place.Z) < SameFloor && FVector::DistSquared2D(Location, Place) < Range * Range;
-}
-
-bool APWCapturePoint::IsEnemyOfAttackerNear() const
-{
-	for (TActorIterator<APWCharacter> It(GetWorld()); It; ++It)
-	{
-		if (It->IsAlive() && !It->IsRiding() && It->GetFaction() != State.Attacker && IsNearConsole(It->GetActorLocation(), Layout->ContestRange))
-		{
-			return true;
-		}
-	}
-	return false;
 }
 
 bool APWCapturePoint::AreShieldsUp() const
@@ -323,9 +316,12 @@ void APWCapturePoint::IgnorePassableShields(const UWorld* World, EPWFaction Fact
 
 void APWCapturePoint::UpdateGates(float Seconds)
 {
-	if (Layout->Doors.IsEmpty() && ShieldWalls.IsEmpty())
+	FMemory::Memzero(Inside);
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	if (HasAuthority() && bMainBase && GameState)
 	{
-		return;
+		AttackersNeeded = FPWCaptureState::GetAttackersNeeded(GameState->PlayerArray.Num());
+		FParse::Value(FCommandLine::Get(), TEXT("PWAttackers="), AttackersNeeded);
 	}
 	constexpr double OpensAt = 350.0;
 	constexpr double StaysOpenAt = 120.0;
@@ -338,6 +334,10 @@ void APWCapturePoint::UpdateGates(float Seconds)
 		if (It->IsRiding() || FMath::Max(FMath::Abs(Local.X), FMath::Abs(Local.Y)) > Layout->HalfSize + Around)
 		{
 			continue;
+		}
+		if (It->IsAlive() && FMath::Max(FMath::Abs(Local.X), FMath::Abs(Local.Y)) < Layout->HalfSize)
+		{
+			++Inside[static_cast<int32>(It->GetFaction())];
 		}
 		for (UStaticMeshComponent* Wall : ShieldWalls)
 		{
@@ -416,23 +416,13 @@ void APWCapturePoint::Tick(float DeltaSeconds)
 	if (HasAuthority() && State.Attacker != EPWFaction::None)
 	{
 		const EPWFaction Attacker = State.Attacker;
-		const bool bTaken = bMainBase ? State.Advance(DeltaSeconds, false, true)
-			: State.Advance(DeltaSeconds, IsEnemyOfAttackerNear(), IsReachableBy(Attacker));
-		if (bTaken)
+		if (State.Advance(DeltaSeconds, HasEnoughAttackers(Attacker)))
 		{
-			UE_LOG(LogWorldside, Display, TEXT("POINT TAKEN: %s now belongs to %s"), *DisplayName, PWFaction::Name(State.Holder));
-			Energy->HandOver();
-			HackedDoors = 0;
-			UpdateLook();
-			ForceNetUpdate();
-			if (APWGameMode* GameMode = GetWorld()->GetAuthGameMode<APWGameMode>())
-			{
-				GameMode->PointTaken();
-			}
+			HandOver();
 		}
 		else if (State.Attacker == EPWFaction::None)
 		{
-			UE_LOG(LogWorldside, Display, TEXT("CAPTURE CUT OFF: %s lost its link to %s"), PWFaction::Name(Attacker), *DisplayName);
+			UE_LOG(LogWorldside, Display, TEXT("CAPTURE FAILED: too few of %s in %s"), PWFaction::Name(Attacker), *DisplayName);
 			UpdateLook();
 			ForceNetUpdate();
 		}
@@ -448,19 +438,38 @@ void APWCapturePoint::Tick(float DeltaSeconds)
 
 void APWCapturePoint::Use(EPWFaction Faction, const FString& PlayerName)
 {
-	float Timer = bMainBase ? FPWCaptureState::MainBaseSeconds : FPWCaptureState::OutpostSeconds(Faction);
+	float Timer = bMainBase ? FPWCaptureState::MainBaseSeconds : 0.0f;
 	if (bMainBase)
 	{
 		FParse::Value(FCommandLine::Get(), TEXT("PWHackSeconds="), Timer); // Tests can't wait for that long.
 	}
-	if (!State.Use(Faction, IsReachableBy(Faction), Timer))
+	const EPWFaction OldHolder = State.Holder;
+	if (!CanUse(Faction) || !State.Use(Faction, IsReachableBy(Faction), Timer))
 	{
 		return;
 	}
-	const TCHAR* What = State.Attacker == EPWFaction::None ? TEXT("CAPTURE STOPPED") : TEXT("CAPTURE STARTED");
+	const TCHAR* What = State.Attacker == EPWFaction::None && Faction == OldHolder ? TEXT("CAPTURE STOPPED") : TEXT("CAPTURE STARTED");
 	UE_LOG(LogWorldside, Display, TEXT("%s: %s by %s for %s"), What, *DisplayName, *PlayerName, PWFaction::Name(Faction));
+	if (State.Holder != OldHolder)
+	{
+		HandOver();
+		return;
+	}
 	UpdateLook();
 	ForceNetUpdate();
+}
+
+void APWCapturePoint::HandOver()
+{
+	UE_LOG(LogWorldside, Display, TEXT("POINT TAKEN: %s now belongs to %s"), *DisplayName, PWFaction::Name(State.Holder));
+	Energy->HandOver();
+	HackedDoors = 0;
+	UpdateLook();
+	ForceNetUpdate();
+	if (APWGameMode* GameMode = GetWorld()->GetAuthGameMode<APWGameMode>())
+	{
+		GameMode->PointTaken();
+	}
 }
 
 void APWCapturePoint::ResetToStart()

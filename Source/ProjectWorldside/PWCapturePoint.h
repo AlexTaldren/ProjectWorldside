@@ -34,7 +34,7 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Server only. Call it right after spawning. Links are the indexes of the bases next to this one. */
+	/** Server only. Call it right after spawning. Links are the indexes of the main bases and towers next to this main base. */
 	void SetUp(int32 InIndex, const FString& InName, EPWFaction InStartHolder, EPWFaction InHomeOf, const TArray<int32>& Links);
 
 	/** Every base, in order of index. */
@@ -51,7 +51,10 @@ public:
 	/** What keeps the shields up and the spawn rooms working. */
 	UPWBaseEnergyComponent* GetEnergy() const { return Energy; }
 
-	/** Whether this side holds a base next to this one, or has its home next to it. */
+	/**
+	 * Whether this side may attack here. Towers are outside the lattice, so anyone may at any time. At a main base the side has to hold
+	 * a main base linked to it or have its home next to it, unless nobody holds this one. It also has to hold a tower next to it.
+	 */
 	bool IsReachableBy(EPWFaction Faction) const;
 
 	/** The floor under the console, which is upstairs. */
@@ -60,8 +63,16 @@ public:
 	/** Whether a soldier at this place can reach the console. */
 	bool IsAtConsole(const FVector& Location) const { return IsNearConsole(Location, UseRange); }
 
-	/** Whether the use key at the console would do anything for this side. */
-	bool CanUse(EPWFaction Faction) const { return State.CanUse(Faction, IsReachableBy(Faction)); }
+	/** Whether there is something to do at the console for this side, if enough of its soldiers come. */
+	bool IsGoalFor(EPWFaction Faction) const { return State.CanUse(Faction, IsReachableBy(Faction)); }
+
+	/** Whether the use key at the console would do anything for this side right now. */
+	bool CanUse(EPWFaction Faction) const { return IsGoalFor(Faction) && (Faction == State.Holder || HasEnoughAttackers(Faction)); }
+
+	/** How many soldiers an attack takes, and how many of a side are on foot inside the walls. */
+	int32 GetAttackersNeeded() const { return AttackersNeeded; }
+	int32 CountInside(EPWFaction Faction) const { return Inside[static_cast<int32>(Faction)]; }
+	bool HasEnoughAttackers(EPWFaction Faction) const { return !bMainBase || CountInside(Faction) >= AttackersNeeded; }
 
 	/** Server only. A soldier has held the use key for long enough. */
 	void Use(EPWFaction Faction, const FString& PlayerName);
@@ -69,7 +80,7 @@ public:
 	/** Server only. Back to how the war began. */
 	void ResetToStart();
 
-	/** Main bases have a long timer that only the defenders' console stops, and the holder spawns there until it has run out. */
+	/** Main bases are part of the lattice, and taking one starts a long timer. Towers change hands at once. */
 	bool IsMainBase() const { return bMainBase; }
 
 	// Doors and shields.
@@ -105,9 +116,11 @@ protected:
 
 private:
 	bool IsNearConsole(const FVector& Location, double Range) const;
-	bool IsEnemyOfAttackerNear() const;
 
-	/** Runs a few times a second. Lets the right soldiers through shields, and on the server opens and shuts doors. */
+	/** Server only. The place has just changed hands. */
+	void HandOver();
+
+	/** Runs a few times a second. Counts the soldiers inside. Lets the right soldiers through shields, and on the server opens and shuts doors. */
 	void UpdateGates(float Seconds);
 
 	/** Applies everything that can change to what is seen and what is solid. */
@@ -144,6 +157,12 @@ private:
 	/** The side whose home is next to this base. That side can always attack it. */
 	UPROPERTY(Replicated)
 	EPWFaction HomeOf = EPWFaction::None;
+
+	UPROPERTY(Replicated)
+	int32 AttackersNeeded = 1;
+
+	/** Soldiers inside, by side. Everyone counts for themselves. Far from the base, a client doesn't know. */
+	int32 Inside[3] = {};
 
 	EPWFaction StartHolder = EPWFaction::None;
 

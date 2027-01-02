@@ -110,7 +110,7 @@ void UPWUseComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	}
 	const EPWFaction Faction = Soldier->GetFaction();
 	const bool bDoor = Target.Door != INDEX_NONE;
-	Progress += DeltaTime / (bDoor ? Target.Point->GetDoorSeconds(Faction) : FPWCaptureState::HoldSeconds(Faction));
+	Progress += DeltaTime / (bDoor ? Target.Point->GetDoorSeconds(Faction) : FPWCaptureState::HoldSeconds);
 	if (Progress >= 1.0f)
 	{
 		Progress = 0.0f;

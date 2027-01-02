@@ -156,10 +156,11 @@ void FPWBotBrain::ChooseGoal(const APWCharacter& Soldier)
 	double BestScore = TNumericLimits<double>::Max();
 	for (TActorIterator<APWCapturePoint> It(Soldier.GetWorld()); It; ++It)
 	{
-		if (It->CanUse(Faction) || It->GetState().Attacker == Faction)
+		const bool bOwnAttack = It->GetState().Attacker == Faction;
+		if (It->IsGoalFor(Faction) || bOwnAttack)
 		{
-			// The closest base usually wins. The random part spreads the bots out.
-			const double Score = FVector::Dist2D(It->GetActorLocation(), Soldier.GetActorLocation()) * FMath::FRandRange(0.5, 1.5);
+			// The closest base usually wins. The random part spreads the bots out, but an attack needs them to stay together.
+			const double Score = FVector::Dist2D(It->GetActorLocation(), Soldier.GetActorLocation()) * FMath::FRandRange(0.5, 1.5) * (bOwnAttack || *It == Current ? 0.5 : 1.0);
 			if (Score < BestScore)
 			{
 				BestScore = Score;

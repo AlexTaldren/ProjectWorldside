@@ -43,26 +43,31 @@ Close the game window to stop both. In a terminal, `-Bots 10` changes the number
 
 ## How bases change hands
 
-There are three main bases (West Gate, Crossing and East Gate) and four towers between them. They are linked: a main base can only
-be attacked from a tower next to it, and a tower from a main base or the tower across from it.
+There are three main bases (West Gate, Crossing and East Gate) and four towers between them. A lattice links the main bases in a
+row: West Gate, Crossing, East Gate. Each home is linked to the gate beside it. Towers aren't part of the lattice.
 
-1. You can only attack a base that is next to one your side holds. Your own gate is always open to you.
-2. Hold E at the console in the control room. Humans hack for 4 seconds, and the Brood roots for 6.
-3. That starts a timer. At a main base it is 15 minutes, and the defenders have to retake the control room and hold E at the console
-   before it runs out. Nothing else stops it.
-4. At a tower it is 30 seconds for a hack and 24 for roots. It stands still while an enemy of the attackers is in the control room, and
-   ends if a defender holds E at the console or the attackers lose every link to the tower.
+**Main bases**
+
+1. Your side needs a tower next to it, and a main base linked to it. Your home counts as a link to the gate beside it, and a base that
+   nobody holds needs no link.
+2. With at least 5 of your soldiers on foot inside the walls, hold E at the console in the control room for 15 seconds. Humans hack it,
+   and the Brood roots into it.
+3. That starts a timer of 15 minutes. The defenders have to retake the control room and hold E at the console before it runs out.
+   While fewer than 5 attackers are inside, it goes backwards, and the hack fails once it is back at 15 minutes.
+4. In a match with fewer than 17 players, a quarter of everyone in it is enough instead of 5, so that small tests work.
 5. When the timer runs out, the base changes hands and its spawn tubes or nest start working for the new side.
 
-You respawn at the closest safe base your side holds, or at home. A side that takes all seven wins, and 15 seconds later the war
+**Towers** can be attacked by anyone at any time. Hold E at the console for 15 seconds, and the tower is yours at once.
+
+You respawn at the closest safe base your side holds, or at home. A side that holds all three main bases wins, and 15 seconds later the war
 starts again. The home behind each gate can't be taken, and it hurts enemies who walk in.
 
-The times are at the top of `PWCaptureRules.h`, and the map is in `PWBattlefield.cpp`.
+The rules are in `PWCaptureRules.h`, and the map is in `PWBattlefield.cpp`.
 
 ## Towers and main bases
 
-**Towers** have four floors and one open door. Each flight of stairs runs along another wall, past a room that looks at it. The control
-room is at the top, and the holder's soldiers appear one floor below it. While someone is taking a tower, nobody spawns there.
+**Towers** have four floors and one door, which enemies have to hack. Each flight of stairs runs along another wall, past a
+room that looks at it. The control room is at the top, and the holder's soldiers appear one floor below it until the tower is lost.
 
 **Main bases** are 90 metres wide:
 

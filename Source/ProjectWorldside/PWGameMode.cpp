@@ -218,7 +218,7 @@ AActor* APWGameMode::ChooseBattleStart(AController* Player)
 		double Score = FMath::FRandRange(0.0, Variety);
 		if (const APWCapturePoint* Point = Spot->Point)
 		{
-			if (Point->GetState().Holder != Faction || (Point->GetState().Attacker != EPWFaction::None && !Point->IsMainBase()) || Faction == EPWFaction::None)
+			if (Point->GetState().Holder != Faction || Faction == EPWFaction::None)
 			{
 				continue;
 			}
@@ -462,7 +462,8 @@ void APWGameMode::DefendHomes()
 void APWGameMode::PointTaken()
 {
 	APWGameState* State = GetGameState<APWGameState>();
-	const TArray<APWCapturePoint*> Points = APWCapturePoint::GetAll(GetWorld());
+	TArray<APWCapturePoint*> Points = APWCapturePoint::GetAll(GetWorld());
+	Points.RemoveAll([](const APWCapturePoint* Point) { return !Point->IsMainBase(); });
 	const EPWFaction Holder = Points[0]->GetState().Holder;
 	for (const APWCapturePoint* Point : Points)
 	{
@@ -476,7 +477,7 @@ void APWGameMode::PointTaken()
 		return;
 	}
 	State->Winner = Holder;
-	UE_LOG(LogWorldside, Display, TEXT("WAR WON: %s holds every base"), PWFaction::Name(Holder));
+	UE_LOG(LogWorldside, Display, TEXT("WAR WON: %s holds every main base"), PWFaction::Name(Holder));
 	FTimerHandle Handle;
 	GetWorldTimerManager().SetTimer(Handle, this, &APWGameMode::RestartWar, RestartWarSeconds, false);
 }

@@ -361,7 +361,6 @@ namespace
 		B.Stop(FVector(0, -175, Down));
 		B.Out.Lamps.Add(FVector(0, -850, Down + 300));
 		B.Out.Console = FVector(0, -450, Up);
-		B.Out.ContestRange = 1150.0;
 	}
 
 	FPWLayout BuildMainBase()
@@ -430,7 +429,7 @@ namespace
 			// Slits to shoot through, too low to climb in. The control room has wide ones.
 			const double Width = bTop ? 900.0 : 160.0;
 			const TArray<FGap> Slit = { { 0, Width, 110, 200 } };
-			const TArray<FGap> Entrance = { { 0, 240, 0, 270 } };
+			const TArray<FGap> Entrance = { { 0, 240, 0, 240 } };
 			B.WallX(-700, 700, -675, 50, Foot, Height, EPWPaint::Wall, Level == 0 ? Entrance : Slit);
 			B.WallX(-700, 700, 675, 50, Foot, Height, EPWPaint::Wall, Slit);
 			B.WallY(-650, 650, -675, 50, Foot, Height, EPWPaint::Wall, Slit);
@@ -445,6 +444,9 @@ namespace
 		B.Stairs(FVector(525, -280, 0), FVector(0, 480, 0), 250);
 		B.Stairs(FVector(280, 525, Up), FVector(-480, 0, 0), 250);
 		B.Stairs(FVector(-525, 280, Up * 2), FVector(0, -480, 0), 250);
+
+		// The door is low enough to slide up into the wall without showing in the slit above it.
+		B.Out.Doors.Add(FBuilder::Panel(FVector(-120, -685, 0), FVector(120, -665, 240)));
 
 		// The rooms in the middle.
 		const TArray<FGap> Solid;
@@ -513,7 +515,6 @@ namespace
 		B.Out.SpawnMachines.Add(FVector(340, -250, Up * 2));
 		B.Out.SpawnMachines.Add(FVector(340, 250, Up * 2));
 		B.Out.Console = FVector(200, 100, Up * 3);
-		B.Out.ContestRange = 1100.0;
 		return B.Out;
 	}
 

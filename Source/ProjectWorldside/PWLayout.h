@@ -76,9 +76,6 @@ struct FPWLayout
 	/** The console in the control room, on the floor. */
 	FVector Console = FVector::ZeroVector;
 
-	/** Enemies this close to the console, on the same floor, hold up a capture. */
-	double ContestRange = 0.0;
-
 	/** A hole in the map's ground for the basement, if there is one. */
 	bool bBasement = false;
 	FPWBox Basement;
