@@ -77,6 +77,26 @@ public:
 	/** Server only. A soldier has held the use key for long enough. */
 	void Use(EPWFaction Faction, const FString& PlayerName);
 
+	// Razing a hive, and building the holder's own kind of base in its place.
+
+	/** A hive or spire that isn't the Brood's. Its shields don't work. */
+	bool IsDamagedHive() const;
+	bool IsRebuilding() const { return RebuildLeft > 0.0f; }
+	float GetRebuildLeft() const { return RebuildLeft; }
+	float GetRebuildSeconds() const;
+	float GetRebuildCost() const { return bMainBase ? GetRebuildSeconds() * EnergyForRebuilding : 0.0f; }
+
+	/** An attack, or an outage, makes the work stand still. */
+	bool IsRebuildHeldUp() const;
+
+	/** Whether holding the use key at the console would start it. Only people decide that. Bots do it only in tests. */
+	bool CanRebuild(EPWFaction Faction) const { return Faction == State.Holder && IsDamagedHive() && !IsRebuilding() && State.Attacker == EPWFaction::None; }
+
+	static bool DoBotsRebuild();
+
+	/** Server only. This is the new building in the place of the old one. */
+	void TakeOver(const APWCapturePoint& Old);
+
 	/** Server only. Back to how the war began. */
 	void ResetToStart();
 
@@ -129,12 +149,21 @@ private:
 	/** The layout stays when a place is taken, but the building gets the look of whoever holds it. */
 	void PaintBuilding();
 
+	/** The Brood's creep on a building that isn't a hive. It spreads while people watch, and is complete for those who join later. */
+	void UpdateCreep(float DeltaSeconds);
+
 	void AddLamps();
 
 	UFUNCTION()
 	void OnRep_State() { UpdateLook(); }
 
+	/** Server only. The last thing in a tick, because this actor is gone when the work is done. */
+	void WorkOnRebuild(float DeltaSeconds);
+
 	static constexpr float HackedSeconds = 90.0f;
+
+	/** For each second. A supply truck brings enough for two and a half rebuilds. */
+	static constexpr float EnergyForRebuilding = 2.0f;
 
 	const FPWLayout* Layout = nullptr;
 
@@ -147,6 +176,11 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_State)
 	uint8 HackedDoors = 0;
+
+	/** Seconds, or 0 when nobody is rebuilding. It changes once a second. */
+	UPROPERTY(Replicated)
+	float RebuildLeft = 0.0f;
+	float SecondsToWork = 0.0f;
 
 	UPROPERTY(Replicated)
 	FString DisplayName;
@@ -176,6 +210,10 @@ private:
 	/** Whose look the building has now. */
 	TOptional<EPWFaction> PaintedFor;
 
+	/** Only where there is a screen: how many seconds the creep has been growing, and how many of its stages are seen. */
+	float CreepSeconds = 0.0f;
+	int32 CreepShown = 0;
+
 	UPROPERTY(VisibleAnywhere, Category = "Worldside")
 	TObjectPtr<UPWBaseEnergyComponent> Energy;
 
@@ -192,6 +230,10 @@ private:
 	/** Thin coverings of the ground. */
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> Paving;
+
+	/** One for each stage of the creep. They are filled the first time the Brood takes the place. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Creep;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> DoorPanels;

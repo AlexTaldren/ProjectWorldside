@@ -140,7 +140,18 @@ void UPWBotSubsystem::Tour(APWPlayerController& Player, float DeltaSeconds)
 		{ 0, FVector(-900, 80, 570), FRotator(-5, -42, 0) },        // The control room
 		{ 0, FVector(-300, -850, -230), FRotator(0, 0, 0) },        // The basement
 		{ 0, FVector(700, -560, -230), FRotator(0, -65, 0) },       // A spawn room
-		{ 6, FVector(700, -560, -230), FRotator(0, -65, 0) },       // The same, held by the Brood
+		{ 6, FVector(-7500, 6500, 3500), FRotator(-22, -41, 0) },   // The hive from above
+		{ 6, FVector(-5500, -2900, 250), FRotator(0, 12, 0) },      // Its vehicle gate
+		{ 6, FVector(0, 3760, 170), FRotator(0, -160, 0) },         // Its tunnel, from the north door
+		{ 6, FVector(-3650, 144, 170), FRotator(-5, 180, 0) },      // An egg chamber
+		{ 6, FVector(-1500, 1900, 170), FRotator(0, -35, 0) },      // The door of its main building
+		{ 6, FVector(0, 1000, 170), FRotator(-10, -90, 0) },        // The hall and the pit
+		{ 6, FVector(-650, 900, 570), FRotator(-15, -50, 0) },      // The control room above the pit
+		{ 6, FVector(0, -850, -230), FRotator(5, 90, 0) },          // The foot of the pit
+		{ 6, FVector(480, -720, -230), FRotator(0, -3, 0) },        // A spawn chamber
+		{ 4, FVector(-1500, -2800, 500), FRotator(3, 60, 0) },      // A spire, the Brood's tower
+		{ 4, FVector(-430, -560, 170), FRotator(0, 50, 0) },        // Its ground floor
+		{ 4, FVector(480, -440, 1370), FRotator(-5, 155, 0) },      // Its control room
 		{ 1, FVector(-1500, -2600, 500), FRotator(3, 58, 0) },      // A tower
 		{ 1, FVector(-500, -525, 170), FRotator(5, 0, 0) },         // Its ground floor
 		{ 1, FVector(525, -560, 170), FRotator(12, 90, 0) },        // Its stairs

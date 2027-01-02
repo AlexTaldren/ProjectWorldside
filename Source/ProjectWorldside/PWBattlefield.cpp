@@ -2,13 +2,16 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "PWBases.h"
 #include "PWBlocks.h"
 #include "PWCapturePoint.h"
+#include "PWCharacter.h"
 #include "PWDaylight.h"
 #include "PWLayout.h"
 #include "PWRoutes.h"
 #include "PWSpawnSpot.h"
+#include "PWVehicle.h"
 #include "PWVehiclePad.h"
 #include "PWVehicles.h"
 
@@ -57,24 +60,46 @@ const TArray<FPWPlannedBase>& APWBattlefield::GetPlan()
 	// a side needs one next to a main base before it can attack there. The towers in the middle of each half count for both bases there.
 	// The doors of the towers face the middle line, as far from one side as from the other.
 	static const TArray<FPWPlannedBase> Plan = {
-		{ TEXT("West Gate"), true, FVector(-19000, 0, 0), false, EPWFaction::Compact, { 1, 2, 3 } },
-		{ TEXT("Ridge Tower"), false, FVector(-9500, 8500, 0), false, EPWFaction::None, {} },
-		{ TEXT("Mill Tower"), false, FVector(-9500, -8500, 0), true, EPWFaction::None, {} },
-		{ TEXT("Crossing"), true, FVector(0, 0, 0), false, EPWFaction::None, { 0, 1, 2, 4, 5, 6 } },
-		{ TEXT("Quarry Tower"), false, FVector(9500, 8500, 0), false, EPWFaction::None, {} },
-		{ TEXT("Works Tower"), false, FVector(9500, -8500, 0), true, EPWFaction::None, {} },
-		{ TEXT("East Gate"), true, FVector(19000, 0, 0), true, EPWFaction::Brood, { 3, 4, 5 } },
+		{ TEXT("West Gate"), true, false, FVector(-19000, 0, 0), false, EPWFaction::Compact, { 1, 2, 3 } },
+		{ TEXT("Ridge Tower"), false, false, FVector(-9500, 8500, 0), false, EPWFaction::None, {} },
+		{ TEXT("Mill Tower"), false, false, FVector(-9500, -8500, 0), true, EPWFaction::None, {} },
+		{ TEXT("Crossing"), true, false, FVector(0, 0, 0), false, EPWFaction::None, { 0, 1, 2, 4, 5, 6 } },
+		{ TEXT("Quarry Tower"), false, true, FVector(9500, 8500, 0), false, EPWFaction::None, {} },
+		{ TEXT("Works Tower"), false, true, FVector(9500, -8500, 0), true, EPWFaction::None, {} },
+		{ TEXT("East Gate"), true, true, FVector(19000, 0, 0), true, EPWFaction::Brood, { 3, 4, 5 } },
 	};
 	return Plan;
+}
+
+uint32& APWBattlefield::GetHives()
+{
+	static uint32 Hives = []
+	{
+		uint32 Planned = 0;
+		for (int32 Index = 0; Index < GetPlan().Num(); ++Index)
+		{
+			Planned |= GetPlan()[Index].bHive ? 1u << Index : 0u;
+		}
+		return Planned;
+	}();
+	return Hives;
+}
+
+void APWBattlefield::SetHive(int32 Index, bool bHive)
+{
+	const uint32 Bit = 1u << Index;
+	GetHives() = bHive ? GetHives() | Bit : GetHives() & ~Bit;
 }
 
 TArray<FPWSite> APWBattlefield::GetSites()
 {
 	TArray<FPWSite> Sites;
-	for (const FPWPlannedBase& Base : GetPlan())
+	for (int32 Index = 0; Index < GetPlan().Num(); ++Index)
 	{
+		const FPWPlannedBase& Base = GetPlan()[Index];
+		const bool bHive = (GetHives() & (1u << Index)) != 0;
 		FPWSite Site;
-		Site.Layout = Base.bMain ? &FPWLayout::GetMainBase() : &FPWLayout::GetTower();
+		Site.Layout = Base.bMain ? (bHive ? &FPWLayout::GetHive() : &FPWLayout::GetMainBase()) : bHive ? &FPWLayout::GetSpire() : &FPWLayout::GetTower();
 		Site.Place = Base.Place;
 		Site.bTurned = Base.bTurned;
 		Sites.Add(Site);
@@ -109,7 +134,7 @@ TArray<FPWBox> APWBattlefield::GetHomeWalls()
 
 const FPWRouteMap& APWBattlefield::GetRoutes()
 {
-	static const FPWRouteMap Routes = []
+	const auto Make = []
 	{
 		// On both sides of every gate in the home walls.
 		constexpr double Beyond = 600.0;
@@ -125,7 +150,15 @@ const FPWRouteMap& APWBattlefield::GetRoutes()
 		FPWRouteMap New;
 		New.Build(GetSites(), GetHomeWalls(), Stops);
 		return New;
-	}();
+	};
+	// Worked out again when a hive has been rebuilt. That takes a few hundredths of a second.
+	static uint32 MadeFor = GetHives();
+	static FPWRouteMap Routes = Make();
+	if (MadeFor != GetHives())
+	{
+		MadeFor = GetHives();
+		Routes = Make();
+	}
 	return Routes;
 }
 
@@ -315,33 +348,156 @@ void APWBattlefield::SpawnVehiclePads()
 	}
 }
 
+APWCapturePoint* APWBattlefield::PlaceBase(UWorld* World, int32 Index, bool bHive)
+{
+	constexpr double SpawnHeight = 100.0;
+	SetHive(Index, bHive);
+	const FPWPlannedBase& Base = GetPlan()[Index];
+	const FPWSite Site = GetSites()[Index];
+	const double Turn = Base.bTurned ? 180.0 : 0.0;
+	UClass* Kind = Base.bMain ? (bHive ? APWHive::StaticClass() : APWMainBase::StaticClass()) : bHive ? APWSpire::StaticClass() : APWTower::StaticClass();
+	APWCapturePoint* Point = World->SpawnActor<APWCapturePoint>(Kind, Base.Place, FRotator(0.0, Turn, 0.0));
+	Point->SetUp(Index, Base.Name, Base.Side, Base.Side, Base.Links);
+	for (const FPWSpawnPlace& Place : Site.Layout->Spawns)
+	{
+		const FVector Location = Site.ToWorld(Place.Place) + FVector(0.0, 0.0, SpawnHeight);
+		APWSpawnSpot* Spot = World->SpawnActor<APWSpawnSpot>(Location, FRotator(0.0, Place.Yaw + Turn, 0.0));
+		Spot->Point = Point;
+	}
+	if (Base.bMain)
+	{
+		// Facing the way out.
+		APWVehiclePad* Pad = World->SpawnActor<APWVehiclePad>(Site.ToWorld(Site.Layout->VehiclePad), FRotator(0.0, Turn - 90.0, 0.0));
+		Pad->SetUpAtBase(Point, APWTank::StaticClass(), APWSiegeBeast::StaticClass());
+	}
+	return Point;
+}
+
+void APWBattlefield::Rebuild(APWCapturePoint& Old, bool bHive)
+{
+	UWorld* World = Old.GetWorld();
+	const int32 Index = Old.GetIndex();
+	constexpr double Margin = 200.0;
+	const double Reach = Old.GetLayout().HalfSize + Margin;
+	const auto IsInside = [&Old, Reach](const FVector& Location)
+	{
+		const FVector Local = Old.GetActorTransform().InverseTransformPosition(Location);
+		return FMath::Max(FMath::Abs(Local.X), FMath::Abs(Local.Y)) < Reach;
+	};
+
+	// Who and what has to go outside, found before anything changes.
+	TArray<APWCharacter*> Soldiers;
+	for (TActorIterator<APWCharacter> It(World); It; ++It)
+	{
+		if (It->IsAlive() && !It->IsRiding() && IsInside(It->GetActorLocation()))
+		{
+			Soldiers.Add(*It);
+		}
+	}
+	TArray<APWVehicle*> Vehicles;
+	for (TActorIterator<APWVehicle> It(World); It; ++It)
+	{
+		if (It->IsAlive() && !It->Flies() && IsInside(It->GetActorLocation()))
+		{
+			Vehicles.Add(*It);
+		}
+	}
+
+	for (TActorIterator<APWSpawnSpot> It(World); It; ++It)
+	{
+		if (It->Point == &Old)
+		{
+			It->Destroy();
+		}
+	}
+	APWVehiclePad* OldPad = nullptr;
+	for (TActorIterator<APWVehiclePad> It(World); It; ++It)
+	{
+		if (It->GetBase() == &Old)
+		{
+			OldPad = *It;
+		}
+	}
+	APWCapturePoint* New = PlaceBase(World, Index, bHive);
+	New->TakeOver(Old);
+	if (OldPad)
+	{
+		for (TActorIterator<APWVehiclePad> It(World); It; ++It)
+		{
+			if (It->GetBase() == New)
+			{
+				It->TakeOver(*OldPad);
+			}
+		}
+		OldPad->Destroy();
+	}
+	Old.Destroy();
+
+	// Each goes to the closest place outside. Those who share one stand around it.
+	const FPWSite Site = GetSites()[Index];
+	const auto FindOutside = [&Site](const FVector& From, int32 Number, bool bWide)
+	{
+		FVector Best = From;
+		double Closest = TNumericLimits<double>::Max();
+		for (const FPWStop& Stop : Site.Layout->Stops)
+		{
+			const FVector Place = Site.ToWorld(Stop.Place);
+			const double Away = FVector::DistSquared2D(Place, From);
+			if (Stop.bOutside && (Stop.bWide || !bWide) && Away < Closest)
+			{
+				Closest = Away;
+				Best = Place;
+			}
+		}
+		const double Angle = Number * 2.4; // Never twice the same way.
+		const double Spread = (bWide ? 500.0 : 90.0) * FMath::Sqrt(static_cast<double>(Number));
+		const FVector Outward = (Best - Site.Place).GetSafeNormal2D() * Spread;
+		return Best + Outward + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Spread * 0.5;
+	};
+	for (int32 Number = 0; Number < Soldiers.Num(); ++Number)
+	{
+		APWCharacter* Soldier = Soldiers[Number];
+		const FVector Place = FindOutside(Soldier->GetActorLocation(), Number, false) + FVector(0.0, 0.0, 100.0);
+		if (!Soldier->TeleportTo(Place, Soldier->GetActorRotation()))
+		{
+			Soldier->SetActorLocation(Place, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
+	for (int32 Number = 0; Number < Vehicles.Num(); ++Number)
+	{
+		APWVehicle* Vehicle = Vehicles[Number];
+		if (!Vehicle->HasCrew())
+		{
+			Vehicle->Destroy();
+			continue;
+		}
+		FPWDriveState Moved = Vehicle->GetState();
+		const FVector Place = FindOutside(Moved.Location, Number, true);
+		Moved.Location = FVector(Place.X, Place.Y, Vehicle->GetDriveRules().Radius + 50.0);
+		Moved.Velocity = FVector::ZeroVector;
+		Vehicle->SetState(Moved);
+	}
+}
+
+void APWBattlefield::RestoreBases(UWorld* World)
+{
+	for (APWCapturePoint* Point : APWCapturePoint::GetAll(World))
+	{
+		const bool bHive = GetPlan()[Point->GetIndex()].bHive;
+		if (Point->GetLayout().bHive != bHive)
+		{
+			Rebuild(*Point, bHive);
+		}
+	}
+}
+
 void APWBattlefield::SpawnBases()
 {
 	UWorld* World = GetWorld();
 	constexpr double SpawnHeight = 100.0;
-
-	const TArray<FPWPlannedBase>& Plan = GetPlan();
-	const TArray<FPWSite> Sites = GetSites();
-	for (int32 Index = 0; Index < Plan.Num(); ++Index)
+	for (int32 Index = 0; Index < GetPlan().Num(); ++Index)
 	{
-		const FPWPlannedBase& Base = Plan[Index];
-		const FPWSite& Site = Sites[Index];
-		const double Turn = Base.bTurned ? 180.0 : 0.0;
-		const TSubclassOf<APWCapturePoint> Kind = Base.bMain ? TSubclassOf<APWCapturePoint>(APWMainBase::StaticClass()) : TSubclassOf<APWCapturePoint>(APWTower::StaticClass());
-		APWCapturePoint* Point = World->SpawnActor<APWCapturePoint>(Kind, Base.Place, FRotator(0.0, Turn, 0.0));
-		Point->SetUp(Index, Base.Name, Base.Side, Base.Side, Base.Links);
-		for (const FPWSpawnPlace& Place : Site.Layout->Spawns)
-		{
-			const FVector Location = Site.ToWorld(Place.Place) + FVector(0.0, 0.0, SpawnHeight);
-			APWSpawnSpot* Spot = World->SpawnActor<APWSpawnSpot>(Location, FRotator(0.0, Place.Yaw + Turn, 0.0));
-			Spot->Point = Point;
-		}
-		if (Base.bMain)
-		{
-			// Facing the way out.
-			APWVehiclePad* Pad = World->SpawnActor<APWVehiclePad>(Site.ToWorld(Site.Layout->VehiclePad), FRotator(0.0, Turn - 90.0, 0.0));
-			Pad->SetUpAtBase(Point, APWTank::StaticClass(), APWSiegeBeast::StaticClass());
-		}
+		PlaceBase(World, Index, GetPlan()[Index].bHive);
 	}
 
 	// 32 spots in each home, for the 64 players of the prototype.

@@ -25,6 +25,11 @@ public:
 	/** Server only: when that was. */
 	double LastDeathTime = -1000.0;
 
+	/** Server only. When and where the last life began, as the base's number, and a base where a bot just died right after that. */
+	double LastSpawnTime = -1000.0;
+	int32 LastSpawnBase = INDEX_NONE;
+	int32 BesiegedBase = INDEX_NONE;
+
 	/** Server only. */
 	double LastSwitchTime = -1000.0;
 

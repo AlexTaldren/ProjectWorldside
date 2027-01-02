@@ -8,6 +8,9 @@
 #   -Supply     like -Capture, but the bots drive supply trucks, and the test needs one to bring energy to a base
 #   -Energy 200 what each base starts with, out of 1000, to test what happens when it runs out
 #   -HackSeconds 30  how long a main base hack takes, instead of 15 minutes
+#   -Rebuild    the bots raze the hives that the Compact takes, which otherwise only people do
+#   -RebuildSeconds 20  how long that takes, instead of 5 minutes for a hive and 90 seconds for a spire
+#   -CompactHolds 6  a base, by its number on the map, that the Compact has from the start. 6 is East Gate, a hive
 #   -Lag 100    delays everything the bots send by 100 ms, to test the server's lag correction
 param(
     [int]$Bots = 2,
@@ -19,6 +22,9 @@ param(
     [switch]$Supply,
     [int]$Energy = -1,
     [int]$HackSeconds = 0,
+    [switch]$Rebuild,
+    [int]$RebuildSeconds = 0,
+    [int]$CompactHolds = -1,
     [int]$Lag = 0,
     [int]$Port = 7777,
     [int]$TimeoutSeconds = 300,
@@ -32,13 +38,14 @@ if ($Vehicles -or $Supply) { $Capture = $true }
 if ($Supply -and $Energy -lt 0) { $Energy = 200 }
 if ($Fight -and $Capture) { throw 'Choose either a fight or -Capture.' }
 $testName = if ($Vehicles) { 'VEHICLE TEST' } elseif ($Supply) { 'SUPPLY TEST' } elseif ($Capture) { 'CAPTURE TEST' } elseif ($Fight) { 'SHOOT TEST' } else { 'JOIN TEST' }
-if ($Seconds -le 0) { $Seconds = if ($Capture) { 150 } elseif ($Fight) { 60 } else { 20 } }
+if ($Seconds -le 0) { $Seconds = if ($Vehicles) { 300 } elseif ($Capture) { 150 } elseif ($Fight) { 60 } else { 20 } }
 if ($Fight -and $Bots -lt 2) { throw 'A fight needs at least 2 bots.' }
 $botOptions = "-PWBot -PWBotSeconds=$Seconds -PWBotTimeout=$TimeoutSeconds"
 if ($Fight) { $botOptions += ' -PWBotFight' }
 if ($Vehicles) { $botOptions += ' -PWBotVehicles -LogCmds="LogWorldside Verbose"' }
 elseif ($Supply) { $botOptions += ' -PWBotSupply -LogCmds="LogWorldside Verbose"' }
 elseif ($Capture) { $botOptions += ' -PWBotCapture' }
+if ($Rebuild) { $botOptions += ' -PWBotsRebuild' }
 if ($Lag -gt 0) { $botOptions += " -PktLag=$Lag" }
 
 $engine = Find-Engine $EnginePath
@@ -68,6 +75,9 @@ try {
     if (-not $Capture) { $serverOptions += ' -PWArena' }
     if ($Brood) { $serverOptions += ' -PWArenaBrood' }
     if ($HackSeconds -gt 0) { $serverOptions += " -PWHackSeconds=$HackSeconds" }
+    if ($RebuildSeconds -gt 0) { $serverOptions += " -PWRebuildSeconds=$RebuildSeconds" }
+    if ($Rebuild) { $serverOptions += ' -PWBotsRebuild' }
+    if ($CompactHolds -ge 0) { $serverOptions += " -PWCompactHolds=$CompactHolds" }
     if ($Energy -ge 0) { $serverOptions += " -PWEnergy=$Energy" }
     if ($Fight) { $serverOptions += ' -LogCmds="LogWorldside Verbose"' }
     $server = Start-Unreal 'Server.log' $serverOptions
@@ -116,7 +126,7 @@ try {
         $fightWorked = $counts['KILL'] -gt 0 -and $counts['RESPAWNED'] -gt 0
     }
     if ($Capture) {
-        $events = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern 'LogWorldside: (Display: )?((CAPTURE|POINT|WAR|POWER|BASE SUPPLIED)[A-Z ]*: .*)$' -CaseSensitive)
+        $events = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern 'LogWorldside: (Display: )?((CAPTURE|POINT|WAR|POWER|BASE)[A-Z ]*: .*)$' -CaseSensitive)
         foreach ($event in $events) { Write-Host "  $($event.Matches[0].Groups[2].Value)" }
         $fightWorked = @($events | Where-Object { $_.Line -cmatch 'POINT TAKEN: ' }).Count -gt 0
     }

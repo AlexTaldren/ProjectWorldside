@@ -69,7 +69,7 @@ The rules are in `PWCaptureRules.h`, and the map is in `PWBattlefield.cpp`.
 **Towers** have four floors and one door, which enemies have to hack. Each flight of stairs runs along another wall, past a
 room that looks at it. The control room is at the top, and the holder's soldiers appear one floor below it until the tower is lost.
 
-**Main bases** are 90 metres wide:
+**Main bases** are 90 metres wide. West Gate and Crossing are built by the Compact:
 
 - Two vehicle entrances with energy shields. The holder's soldiers and vehicles pass through, and shots from either side don't.
 - Four doors for soldiers in the long walls. They open by themselves for the holder. Enemies hold E for 5 seconds to hack one, and then it
@@ -79,7 +79,18 @@ room that looks at it. The control room is at the top, and the holder's soldiers
   the basement. Those keep working until the attackers' hack is complete.
 - Without power, the shields drop. The doors stay locked.
 
-A building keeps its layout when it is taken, but its look changes: the Brood infests it.
+East Gate is a **hive**, a round mound that the Brood has grown. It has the same parts in other places: winding tunnels with egg chambers
+instead of corridors, a door on each of its four sides, both vehicle gates towards one end, and a round main building. In there an open pit
+leads down to the spawn rooms, and the control room looks down into it.
+
+The two towers on that side are **spires**. Each ramp is on the other side from the one before, around a shaft that goes all the way down.
+
+A building keeps its layout when it is taken, but its look changes. The Brood infests what others have built: creep spreads from the
+console over walls, floors and ceilings in about 45 seconds (`PWCreep`). A hive in other hands dries out.
+
+**Razing a hive.** When another side holds a hive or a spire, its shields stay down. Hold E at the console to raze it and build a base of
+your own there. That takes 5 minutes and 600 energy for a hive, and 90 seconds for a spire. The work stands still during an attack and
+without power, and stops if the place is lost. Then everyone inside is moved out, and the new building stands. A new war brings the hives back.
 
 Their shapes are in `PWLayout.cpp`. Bots find their way with `PWRoutes`, which works out every path from the same shapes.
 
