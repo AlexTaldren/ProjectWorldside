@@ -135,6 +135,10 @@ private:
 	UFUNCTION(Server, Reliable)
 	void ServerSwapSeat();
 
+	/** The driver of a supply vehicle has pressed the fire button. */
+	UFUNCTION(Server, Reliable)
+	void ServerSetUnloading(bool bUnload);
+
 	/** The server refused a shot, so the gunner's ammo count is corrected. */
 	UFUNCTION(Client, Reliable)
 	void ClientSetAmmo(int32 Ammo);
@@ -166,6 +170,7 @@ private:
 	bool bHasAimPoint = false;
 	bool bInCone = true;
 	bool bTriggerHeld = false;
+	bool bTriggerWasHeld = false;
 	float SecondsToAimMessage = 0.0f;
 
 	/** For the driver's own PC. */

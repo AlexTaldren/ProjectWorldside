@@ -14,6 +14,7 @@ siege beasts and Wyrms. Bots fill both sides, and use vehicles too. Friendly fir
 | R | Reload (the Brood has no reload: its spines grow back) |
 | E (hold) | Hack or root into a base's console |
 | E (press) | Get into a vehicle, or out of it |
+| Left mouse button (supply truck) | Start or stop unloading energy |
 | F | Change seat in a vehicle |
 | T | Switch sides |
 | Left Shift | Sprint (forwards only) |
@@ -57,7 +58,8 @@ The times are at the top of `PWCaptureRules.h`, and the map is in `PWBattlefield
 
 ## Vehicles
 
-Each home has four pads: two for ground vehicles, in line with the outer gates, and two for flyers, closer to where you appear.
+Each home has six pads: two for ground vehicles, in line with the outer gates, two for flyers, closer to where you appear, and two
+for supply trucks at the far ends. Each base also has a pad that makes a ground vehicle for whoever holds it.
 Walk up to one and press E. A lost vehicle is replaced after 30 seconds.
 
 | Vehicle | Side | Seats | Good at |
@@ -75,6 +77,19 @@ Walk up to one and press E. A lost vehicle is replaced after 30 seconds.
 
 The numbers are in `PWVehicles.cpp`, and the pads are in `PWBattlefield.cpp`.
 
+## Base energy
+
+Every base holds up to 1000 energy. The blue strip under its name at the top of the screen shows how much is left.
+
+- A soldier who appears at a base costs it 5, and a vehicle 50. Enemy cannons, bile, rockets and acid that hit it cost some too: a tank
+  shell costs about 10. Rifles and machine guns cost nothing.
+- At zero the power fails: nobody can spawn there and its pad stops. It works again once the base has 100.
+- A base that changes hands keeps what it had, and has at least 250.
+- Bring more with a Supply Truck (Compact) or a Bearer (Brood). Drive into one of your bases, stop, and press the left mouse button.
+  A full load is 500 and takes 20 seconds, and you can get out meanwhile. Drive home to fill up again.
+
+The numbers are in `PWEnergyRules.h` and `PWSupplyVehicle.h`.
+
 ## Check that multiplayer works
 
 Double-click `Scripts\JoinTest.bat`. It starts a server and two bots on your PC, with no windows,
@@ -88,6 +103,7 @@ Add `-Brood` to test the spines instead of the rifle. Both tests use a small are
 
 `Scripts\CaptureTest.bat` sends four bots to the battle map. It ends with `CAPTURE TEST PASSED` if a base was taken.
 `Scripts\VehicleTest.bat` does the same with bots that drive and fly. It needs a vehicle to be entered and one to be hit.
+`Scripts\SupplyTest.bat` starts the bases with little energy. It needs a bot to bring more.
 
 To play against a second window on your own PC, open the menu next to the Play button, set **Number of Players** to 2 and
 **Net Mode** to **Play As Client**, then press Play.
@@ -124,6 +140,9 @@ There are two ways to run a server:
 | `Source/ProjectWorldside/PWBattlefield` | The battle map, its bases and spawn spots |
 | `Source/ProjectWorldside/PWCapturePoint` | One base |
 | `Source/ProjectWorldside/PWCaptureRules.h` | The rules and times for taking a base |
+| `Source/ProjectWorldside/PWBaseEnergyComponent` | The energy of one base |
+| `Source/ProjectWorldside/PWEnergyRules.h` | What costs a base energy, and when its power fails |
+| `Source/ProjectWorldside/PWSupplyVehicle` | Loading and unloading energy |
 | `Source/ProjectWorldside/PWUseComponent` | Holding E at a console |
 | `Source/ProjectWorldside/PWMovementComponent` | Walking, crouching and sprinting speeds |
 | `Source/ProjectWorldside/PWHealthComponent` | Health, for anything that can be shot |

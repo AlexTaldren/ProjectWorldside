@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerState.h"
+#include "PWBaseEnergyComponent.h"
 #include "PWBattlefield.h"
 #include "PWCapturePoint.h"
 #include "PWCharacter.h"
@@ -12,9 +13,16 @@
 #include "PWGameState.h"
 #include "PWHealthComponent.h"
 #include "PWRiderComponent.h"
+#include "PWSupplyVehicle.h"
 #include "PWUseComponent.h"
 #include "PWVehicle.h"
 #include "PWWeaponComponent.h"
+
+namespace
+{
+	const FLinearColor EnergyColor(0.25f, 0.75f, 1.0f);
+	const FLinearColor NoPowerColor(1.0f, 0.1f, 0.05f);
+}
 
 void APWHUD::ShowHitMarker(bool bKilled)
 {
@@ -137,11 +145,18 @@ void APWHUD::DrawRide(const APWCharacter& Soldier, float Scale)
 	const APWVehicle::FGun& Gun = Vehicle.GetGun(Rider.GetSeat());
 	const double Now = GetWorld()->GetTimeSeconds();
 
-	// Red means that the gun can't point there.
-	DrawCrosshair(Rider.IsInCone() ? FLinearColor(1.0f, 1.0f, 1.0f, 0.85f) : FLinearColor(1.0f, 0.1f, 0.05f, 0.85f), Scale);
+	if (const APWSupplyVehicle* Supply = Cast<APWSupplyVehicle>(&Vehicle))
+	{
+		DrawSupplies(*Supply, Scale);
+	}
+	else
+	{
+		// Red means that the gun can't point there.
+		DrawCrosshair(Rider.IsInCone() ? FLinearColor(1.0f, 1.0f, 1.0f, 0.85f) : FLinearColor(1.0f, 0.1f, 0.05f, 0.85f), Scale);
+		DrawAmmo(FString::Printf(TEXT("%s  %s"), *Gun.Rules.Name, Gun.Local.IsReloading(Now)
+			? TEXT("RELOADING") : *FString::Printf(TEXT("%d / %d"), Gun.Local.Ammo, Gun.Local.MagazineSize)), Scale);
+	}
 	DrawBar(Vehicle.GetHealth()->GetHealth(), Vehicle.GetHealth()->GetMaxHealth(), Scale);
-	DrawAmmo(FString::Printf(TEXT("%s  %s"), *Gun.Rules.Name, Gun.Local.IsReloading(Now)
-		? TEXT("RELOADING") : *FString::Printf(TEXT("%d / %d"), Gun.Local.Ammo, Gun.Local.MagazineSize)), Scale);
 
 	FString Keys;
 	if (Rider.GetSeat() == 0)
@@ -158,6 +173,35 @@ void APWHUD::DrawRide(const APWCharacter& Soldier, float Scale)
 	{
 		DrawShadowedText(FString::Printf(TEXT("%.0f m high"), (Vehicle.GetActorLocation().Z - Vehicle.GetDriveRules().Radius) / 100.0), FLinearColor::White, 370.0f * Scale, Canvas->ClipY - 82.0f * Scale, 1.5f * Scale);
 	}
+}
+
+void APWHUD::DrawSupplies(const APWSupplyVehicle& Vehicle, float Scale)
+{
+	DrawAmmo(FString::Printf(TEXT("Energy  %d / %d"), FMath::CeilToInt32(Vehicle.GetCargo()), FMath::RoundToInt32(APWSupplyVehicle::MaxCargo)), Scale);
+	const APWCapturePoint* Base = Vehicle.FindBase();
+	const bool bHome = APWBattlefield::GetHomeAt(Vehicle.GetActorLocation()) == Vehicle.GetFaction();
+	FString Text;
+	if (Vehicle.IsUnloading() && Base)
+	{
+		Text = FString::Printf(TEXT("Unloading: %s has %d%%    Left mouse: stop"), *Base->GetDisplayName(), FMath::FloorToInt32(Base->GetEnergy()->GetShare() * 100.0f));
+	}
+	else if (bHome && Vehicle.GetCargo() < APWSupplyVehicle::MaxCargo)
+	{
+		Text = TEXT("Filling up");
+	}
+	else if (Vehicle.GetCargo() <= 0.0f)
+	{
+		Text = TEXT("Empty: drive home to fill up");
+	}
+	else if (Vehicle.CanUnload())
+	{
+		Text = TEXT("Stop, then left mouse: unload here");
+	}
+	else
+	{
+		Text = Base ? FString::Printf(TEXT("%s is full"), *Base->GetDisplayName()) : FString(TEXT("Drive into one of your bases to unload"));
+	}
+	DrawCentredText(Text, FLinearColor::White, Canvas->ClipY * 0.72f, 1.4f * Scale);
 }
 
 void APWHUD::DrawStatus(const APWCharacter& Soldier, float Scale)
@@ -191,6 +235,18 @@ void APWHUD::DrawBases(float Scale)
 		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f), X - 3.0f * Scale, Y - 3.0f * Scale, Width + 6.0f * Scale, Height + 6.0f * Scale);
 		DrawRect(Color, X, Y, Width, Height);
 		DrawTextAt(Point->GetDisplayName(), FLinearColor::White, X + Width / 2.0f, Y + 4.0f * Scale, 1.2f * Scale);
+		const UPWBaseEnergyComponent& Energy = *Point->GetEnergy();
+		if (Energy.IsInUse() && State.Holder != EPWFaction::None)
+		{
+			// A strip along the bottom of the box. It turns red when the power is out.
+			const float Strip = 5.0f * Scale;
+			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.7f), X, Y + Height - Strip, Width, Strip);
+			DrawRect(Energy.IsPowered() ? EnergyColor : NoPowerColor, X, Y + Height - Strip, Width * (Energy.IsPowered() ? Energy.GetShare() : 1.0f), Strip);
+			if (!Energy.IsPowered() && State.Attacker == EPWFaction::None)
+			{
+				DrawTextAt(TEXT("no power"), NoPowerColor, X + Width / 2.0f, Y + Height + 12.0f * Scale, 1.2f * Scale);
+			}
+		}
 		if (State.Attacker != EPWFaction::None)
 		{
 			const float Done = 1.0f - State.SecondsLeft / FPWCaptureState::TimerSeconds(State.Attacker);
@@ -252,16 +308,19 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 	const float MarkerWidth = 340.0f * Scale;
 	const float MarkerHeight = 34.0f * Scale;
 	TArray<FVector2D> Placed;
+	const bool bSupplies = Cast<APWSupplyVehicle>(Soldier.GetRider()->GetVehicle()) != nullptr;
 	for (TActorIterator<APWCapturePoint> It(GetWorld()); It; ++It)
 	{
-		if (!It->CanUse(Soldier.GetFaction()))
+		const bool bHungry = bSupplies && It->GetState().Holder == Soldier.GetFaction() && It->GetEnergy()->GetMissing() > 0.0f;
+		if (!It->CanUse(Soldier.GetFaction()) && !bHungry)
 		{
 			continue;
 		}
 		const FVector Screen = Project(It->GetActorLocation() + FVector(0, 0, 400));
 		if (Screen.Z > 0.0)
 		{
-			const TCHAR* What = It->GetState().Holder == Soldier.GetFaction() ? TEXT("DEFEND") : TEXT("TAKE");
+			const FString What = bHungry ? FString::Printf(TEXT("SUPPLY (%d%%)"), FMath::FloorToInt32(It->GetEnergy()->GetShare() * 100.0f))
+				: FString(It->GetState().Holder == Soldier.GetFaction() ? TEXT("DEFEND") : TEXT("TAKE"));
 			const double Metres = FVector::Dist2D(It->GetActorLocation(), Soldier.GetActorLocation()) / 100.0;
 			// Below the row of bases, even when the base is up close.
 			FVector2D Spot(Screen.X, FMath::Max(Screen.Y, 110.0 * Scale));
@@ -274,7 +333,7 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 				}
 			}
 			Placed.Add(Spot);
-			DrawTextAt(FString::Printf(TEXT("%s %s  %.0f m"), What, *It->GetDisplayName(), Metres), FLinearColor::White, Spot.X, Spot.Y, 1.3f * Scale);
+			DrawTextAt(FString::Printf(TEXT("%s %s  %.0f m"), *What, *It->GetDisplayName(), Metres), FLinearColor::White, Spot.X, Spot.Y, 1.3f * Scale);
 		}
 	}
 }

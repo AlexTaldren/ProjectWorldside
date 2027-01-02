@@ -11,6 +11,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
 #include "Net/UnrealNetwork.h"
+#include "PWBaseEnergyComponent.h"
 #include "PWBattlefield.h"
 #include "PWBlocks.h"
 #include "PWCharacter.h"
@@ -77,10 +78,11 @@ void APWVehicle::ShapeHull(const FVector& SizeInMetres, const FVector& Offset)
 	Hull->SetRelativeLocation(Offset);
 }
 
-void APWVehicle::AddBlock(const FName& Name, const FVector& Location, const FVector& SizeInMetres, const FLinearColor& Color, USceneComponent* Parent)
+UStaticMeshComponent* APWVehicle::AddBlock(const FName& Name, const FVector& Location, const FVector& SizeInMetres, const FLinearColor& Color, USceneComponent* Parent)
 {
 	Blocks.Add(PWBlocks::Add(*this, Parent ? Parent : Body.Get(), Name, Location, SizeInMetres, false));
 	BlockColors.Add(Color);
+	return Blocks.Last();
 }
 
 USceneComponent* APWVehicle::AddSeat(const FPWGunRules& Rules)
@@ -388,7 +390,7 @@ void APWVehicle::HideJumpFrom(const FVector& OldLocation)
 
 void APWVehicle::DriveStep(const FPWDriveInput& Input, double Seconds)
 {
-	PWVehicleMath::Accelerate(Drive, Input, Seconds, State);
+	PWVehicleMath::Accelerate(Drive, IsHeldStill() ? FPWDriveInput() : Input, Seconds, State);
 	MoveState(Seconds);
 }
 
@@ -688,6 +690,10 @@ void APWVehicle::Explode(const FRound& Round, const FVector& Direction, const FP
 		bHit = true;
 		UE_LOG(LogWorldside, Log, TEXT("VEHICLE HIT: %s hit a %s with a %s"), *APWGameMode::GetPlayerLabel(Shooter), *Shot.Vehicle->GetDisplayName(), *Rules.Name);
 		bKilled |= Shot.Vehicle->TakeShot(Rules.VehicleDamage, Shooter);
+	}
+	if (UPWBaseEnergyComponent* Energy = UPWBaseEnergyComponent::FindFor(Shot.Wall))
+	{
+		Energy->TakeHeavyShot(Rules.VehicleDamage, Faction);
 	}
 	if (Rules.SplashRadius > 0.0)
 	{

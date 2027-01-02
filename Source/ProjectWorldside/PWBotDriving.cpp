@@ -5,11 +5,13 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "PWBaseEnergyComponent.h"
 #include "PWBattlefield.h"
 #include "PWCapturePoint.h"
 #include "PWCharacter.h"
 #include "PWGameState.h"
 #include "PWRiderComponent.h"
+#include "PWSupplyVehicle.h"
 #include "PWUseComponent.h"
 #include "PWVehicle.h"
 
@@ -22,9 +24,16 @@ APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 	constexpr double SlowEnough = 300.0;
 	APWVehicle* Best = nullptr;
 	double BestDistance = TNumericLimits<double>::Max();
+	constexpr float Hungry = 0.6f;
+	const bool bSuppliesNeeded = FindHungryBase(Soldier, bLovesSupplies ? 1.0f : Hungry) != nullptr;
 	for (TActorIterator<APWVehicle> It(Soldier.GetWorld()); It; ++It)
 	{
 		if (!It->IsAlive() || It->GetFaction() != Soldier.GetFaction() || It->FindFreeSeat() == INDEX_NONE)
+		{
+			continue;
+		}
+		const bool bSupplies = It->IsA<APWSupplyVehicle>();
+		if (bSupplies ? !bSuppliesNeeded : bLovesSupplies)
 		{
 			continue;
 		}
@@ -39,7 +48,7 @@ APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 		else if (bWantsVehicle && Distance < WalkToEmpty)
 		{
 			// Leave one of each kind for people, unless this is a test.
-			bWorthIt = bLovesVehicles;
+			bWorthIt = bLovesVehicles || bLovesSupplies;
 			for (TActorIterator<APWVehicle> Other(Soldier.GetWorld()); Other && !bWorthIt; ++Other)
 			{
 				bWorthIt = *Other != *It && Other->GetClass() == It->GetClass() && Other->IsAlive() && !Other->HasCrew();
@@ -56,6 +65,11 @@ APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 
 void FPWBotBrain::TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, float DeltaSeconds)
 {
+	if (APWSupplyVehicle* Supply = Cast<APWSupplyVehicle>(&Vehicle))
+	{
+		DriveSupplies(Soldier, *Supply, DeltaSeconds);
+		return;
+	}
 	UPWRiderComponent& Rider = *Soldier.GetRider();
 	const AActor* Enemy = IsTargetAlive(Target.Get()) ? Target.Get() : nullptr;
 
@@ -83,15 +97,85 @@ void FPWBotBrain::TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, floa
 		}
 		else
 		{
-			DriveOnGround(Soldier, Vehicle, Destination, DeltaSeconds);
+			constexpr double OutsideTheWalls = 2600.0; // Support the base from there.
+			DriveOnGround(Soldier, Vehicle, Destination, OutsideTheWalls, DeltaSeconds);
 		}
 	}
 	FireGun(Soldier, Vehicle, Enemy, DeltaSeconds);
 }
 
-void FPWBotBrain::DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, float DeltaSeconds)
+APWCapturePoint* FPWBotBrain::FindHungryBase(const APWCharacter& Soldier, float BelowShare)
 {
-	constexpr double CloseEnough = 2600.0; // Support the base from outside its walls.
+	APWCapturePoint* Best = nullptr;
+	float Least = BelowShare;
+	for (TActorIterator<APWCapturePoint> It(Soldier.GetWorld()); It; ++It)
+	{
+		const UPWBaseEnergyComponent& Energy = *It->GetEnergy();
+		if (It->GetState().Holder == Soldier.GetFaction() && Energy.IsInUse() && Energy.GetShare() < Least)
+		{
+			Least = Energy.GetShare();
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
+void FPWBotBrain::DriveSupplies(APWCharacter& Soldier, APWSupplyVehicle& Vehicle, float DeltaSeconds)
+{
+	constexpr float WorthATrip = 0.9f;
+	UPWRiderComponent& Rider = *Soldier.GetRider();
+	const APWCapturePoint* Base = HungryBase.Get();
+	if (!Base || Base->GetState().Holder != Soldier.GetFaction() || Base->GetEnergy()->GetMissing() <= 0.0f)
+	{
+		HungryBase = FindHungryBase(Soldier, WorthATrip);
+		Base = HungryBase.Get();
+	}
+	const bool bHome = APWBattlefield::GetHomeAt(Vehicle.GetActorLocation()) == Soldier.GetFaction();
+	const bool bFull = Vehicle.GetCargo() >= APWSupplyVehicle::MaxCargo;
+	bool bPress = false;
+	bool bGetOut = false;
+	if (Vehicle.IsUnloading() || (bHome && !bFull))
+	{
+		Rider.SetDrive(0.0, 0.0);
+	}
+	else if (Base && Vehicle.GetCargo() > 0.0f)
+	{
+		if (Vehicle.FindBase() == Base)
+		{
+			Rider.SetDrive(0.0, 0.0);
+			bPress = Vehicle.GetVelocity().SizeSquared2D() < 100.0 * 100.0;
+		}
+		else
+		{
+			DriveOnGround(Soldier, Vehicle, Base->GetEnergy()->GetUnloadCentre(), 300.0, DeltaSeconds);
+		}
+	}
+	else if (!bHome)
+	{
+		DriveOnGround(Soldier, Vehicle, APWBattlefield::GetHomeCentre(Soldier.GetFaction()), 300.0, DeltaSeconds);
+	}
+	else
+	{
+		Rider.SetDrive(0.0, 0.0);
+		bGetOut = true; // Full, and no base needs it.
+	}
+
+	// Each try is a fresh press. A message takes time to arrive, so wait a little before the next one.
+	constexpr float SecondsBetweenPresses = 1.0f;
+	SecondsToBurstChange -= DeltaSeconds;
+	bPressing = bPress && SecondsToBurstChange <= 0.0f;
+	if (bPressing)
+	{
+		SecondsToBurstChange = SecondsBetweenPresses;
+	}
+	Rider.SetTriggerHeld(bPressing);
+	Rider.SetAimPoint(Vehicle.GetActorLocation() + Vehicle.GetActorForwardVector() * 5000.0);
+	Soldier.GetUse()->SetHeld(bGetOut && !Soldier.GetUse()->IsHeld());
+	SecondsOnFoot = 10.0f;
+}
+
+void FPWBotBrain::DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, double CloseEnough, float DeltaSeconds)
+{
 	UPWRiderComponent& Rider = *Soldier.GetRider();
 	const FVector Location = Vehicle.GetActorLocation();
 	const double Yaw = Vehicle.GetState().Yaw;

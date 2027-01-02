@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "PWSupplyVehicle.h"
 #include "PWVehicle.h"
 #include "PWVehicles.generated.h"
 
@@ -42,4 +43,24 @@ class APWWyrm : public APWVehicle
 
 public:
 	APWWyrm();
+};
+
+/** Meridian Compact: a slow, unarmed truck that brings energy to bases. */
+UCLASS()
+class APWSupplyTruck : public APWSupplyVehicle
+{
+	GENERATED_BODY()
+
+public:
+	APWSupplyTruck();
+};
+
+/** Veyl Brood: a plodding creature with a sac of energy on its back. It does the same job as the truck. */
+UCLASS()
+class APWBearer : public APWSupplyVehicle
+{
+	GENERATED_BODY()
+
+public:
+	APWBearer();
 };

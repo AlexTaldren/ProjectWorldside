@@ -4,8 +4,10 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
+#include "PWBaseEnergyComponent.h"
 #include "PWBattlefield.h"
 #include "PWBlocks.h"
+#include "PWCapturePoint.h"
 #include "TimerManager.h"
 
 APWVehiclePad::APWVehiclePad()
@@ -43,26 +45,111 @@ void APWVehiclePad::BeginPlay()
 	}
 }
 
+void APWVehiclePad::SetUpAtBase(APWCapturePoint* InBase, TSubclassOf<APWVehicle> InCompactClass, TSubclassOf<APWVehicle> InBroodClass)
+{
+	Base = InBase;
+	CompactClass = InCompactClass;
+	BroodClass = InBroodClass;
+	Faction = Base->GetState().Holder;
+	VehicleClass = GetClassFor(Faction);
+}
+
+TSubclassOf<APWVehicle> APWVehiclePad::GetClassFor(EPWFaction Side) const
+{
+	if (Side == EPWFaction::Compact)
+	{
+		return CompactClass;
+	}
+	if (Side == EPWFaction::Brood)
+	{
+		return BroodClass;
+	}
+	return TSubclassOf<APWVehicle>();
+}
+
+void APWVehiclePad::OnRep_Faction()
+{
+	PWBlocks::Paint(Sign, PWFaction::Color(Faction));
+}
+
+bool APWVehiclePad::KeepTrack(FMade& Made, float Seconds)
+{
+	APWVehicle* Vehicle = Made.Vehicle.Get();
+	if (!Vehicle || !Vehicle->IsAlive())
+	{
+		return false;
+	}
+	const bool bOnPad = Vehicle->GetFaction() == Faction && FVector::Dist2D(Vehicle->GetActorLocation(), GetActorLocation()) < Room;
+	const bool bAlone = !Vehicle->HasCrew() && !bOnPad && APWBattlefield::GetHomeAt(Vehicle->GetActorLocation()) != Vehicle->GetFaction();
+	Made.SecondsAlone = bAlone ? Made.SecondsAlone + Seconds : 0.0f;
+	if (Made.SecondsAlone >= SecondsAbandoned)
+	{
+		Vehicle->Destroy();
+		return false;
+	}
+	return true;
+}
+
+void APWVehiclePad::FollowBase()
+{
+	const EPWFaction Holder = Base->GetState().Holder;
+	if (Holder == Faction)
+	{
+		return;
+	}
+	if (Current.Vehicle.IsValid())
+	{
+		Older.Add(Current);
+	}
+	Current = FMade();
+	Faction = Holder;
+	VehicleClass = GetClassFor(Faction);
+	SecondsEmpty = 0.0f;
+	OnRep_Faction();
+	ForceNetUpdate();
+
+	// The losers' vehicle that still waits here would be in the way.
+	for (const FMade& Made : Older)
+	{
+		APWVehicle* Vehicle = Made.Vehicle.Get();
+		if (Vehicle && !Vehicle->HasCrew() && FVector::Dist2D(Vehicle->GetActorLocation(), GetActorLocation()) < Room)
+		{
+			Vehicle->Destroy();
+		}
+	}
+}
+
 void APWVehiclePad::Check()
 {
-	APWVehicle* Current = Vehicle.Get();
-	if (Current && Current->IsAlive())
+	if (Base)
 	{
-		const bool bAlone = !Current->HasCrew() && APWBattlefield::GetHomeAt(Current->GetActorLocation()) != Current->GetFaction();
-		SecondsAlone = bAlone ? SecondsAlone + 1.0f : 0.0f;
-		if (SecondsAlone >= SecondsAbandoned)
+		FollowBase();
+	}
+	for (int32 Index = Older.Num() - 1; Index >= 0; --Index)
+	{
+		if (!KeepTrack(Older[Index], 1.0f))
 		{
-			Current->Destroy();
-			SecondsEmpty = SecondsToReplace;
+			Older.RemoveAtSwap(Index);
 		}
+	}
+	const bool bHadVehicle = Current.Vehicle.IsValid() && Current.Vehicle->IsAlive();
+	if (KeepTrack(Current, 1.0f))
+	{
 		return;
+	}
+	if (bHadVehicle)
+	{
+		SecondsEmpty = SecondsToReplace; // It was taken back, so the next one can come at once.
 	}
 	SecondsEmpty += 1.0f;
 	if (SecondsEmpty < SecondsToReplace || !VehicleClass)
 	{
 		return;
 	}
-	constexpr double Room = 700.0;
+	if (Base && (!Base->GetEnergy()->IsPowered() || Base->GetState().Attacker != EPWFaction::None))
+	{
+		return;
+	}
 	for (TActorIterator<APWVehicle> It(GetWorld()); It; ++It)
 	{
 		if (FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < Room)
@@ -73,7 +160,11 @@ void APWVehiclePad::Check()
 	const FVector Location = GetActorLocation() + FVector(0.0, 0.0, VehicleClass.GetDefaultObject()->GetDriveRules().Radius + 5.0);
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	Vehicle = GetWorld()->SpawnActor<APWVehicle>(VehicleClass, Location, GetActorRotation(), Params);
+	Current.Vehicle = GetWorld()->SpawnActor<APWVehicle>(VehicleClass, Location, GetActorRotation(), Params);
 	SecondsEmpty = 0.0f;
-	SecondsAlone = 0.0f;
+	Current.SecondsAlone = 0.0f;
+	if (Base && Current.Vehicle.IsValid())
+	{
+		Base->GetEnergy()->Spend(FPWEnergyState::VehicleCost);
+	}
 }

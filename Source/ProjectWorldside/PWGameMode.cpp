@@ -8,6 +8,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "PWBaseEnergyComponent.h"
 #include "PWBattlefield.h"
 #include "PWBotController.h"
 #include "PWCapturePoint.h"
@@ -187,6 +188,17 @@ AActor* APWGameMode::ChoosePlayerStart_Implementation(AController* Player)
 	return Best ? Best : Super::ChoosePlayerStart_Implementation(Player);
 }
 
+void APWGameMode::RestartPlayerAtPlayerStart(AController* NewPlayer, AActor* StartSpot)
+{
+	const bool bHadBody = NewPlayer && NewPlayer->GetPawn();
+	Super::RestartPlayerAtPlayerStart(NewPlayer, StartSpot);
+	const APWSpawnSpot* Spot = Cast<APWSpawnSpot>(StartSpot);
+	if (Spot && Spot->Point && !bHadBody && NewPlayer && NewPlayer->GetPawn())
+	{
+		Spot->Point->GetEnergy()->Spend(FPWEnergyState::SoldierCost);
+	}
+}
+
 AActor* APWGameMode::ChooseBattleStart(AController* Player)
 {
 	// Spawn at the closest base to where the last soldier died, if it is safe. The home is always there as a last choice.
@@ -205,6 +217,10 @@ AActor* APWGameMode::ChooseBattleStart(AController* Player)
 		double Score = FMath::FRandRange(0.0, Variety);
 		if (const APWCapturePoint* Point = Spot->Point)
 		{
+			if (!Point->GetEnergy()->IsPowered())
+			{
+				continue;
+			}
 			if (Point->GetState().Holder != Faction || Point->GetState().Attacker != EPWFaction::None || Faction == EPWFaction::None)
 			{
 				continue;

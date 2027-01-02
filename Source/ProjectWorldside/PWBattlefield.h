@@ -33,6 +33,9 @@ public:
 	/** Whose home this place is in, or None. */
 	static EPWFaction GetHomeAt(const FVector& Location);
 
+	/** The middle of a side's home. */
+	static FVector GetHomeCentre(EPWFaction Faction);
+
 	/** The closest place inside the edges of the map and under the ceiling for flyers. Margin is the distance from the edge walls. */
 	static FVector KeepInside(const FVector& Location, double Margin);
 
@@ -40,7 +43,7 @@ public:
 	static FVector FindWay(const FVector& From, const FVector& To);
 
 private:
-	/** Server only. Two ground and two air vehicles for each side, in its home. */
+	/** Server only. Two ground vehicles, two flyers and two supply vehicles for each side, in its home. */
 	void SpawnVehiclePads();
 
 	static constexpr double HalfLength = 20000.0;

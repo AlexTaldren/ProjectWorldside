@@ -45,6 +45,7 @@ FPWShotResult UPWHitRewindSubsystem::TraceShot(const AActor& Shooter, const FVec
 	if (World->LineTraceSingleByChannel(Wall, Origin, Result.End, ECC_Visibility, Params))
 	{
 		Result.End = Wall.ImpactPoint;
+		Result.Wall = Wall.GetActor();
 	}
 
 	// Each soldier is a capsule: every point within its radius of a vertical line. The bullet hits if its path comes that close.
@@ -73,6 +74,7 @@ FPWShotResult UPWHitRewindSubsystem::TraceShot(const AActor& Shooter, const FVec
 		{
 			NearestSquared = DistanceSquared;
 			Result.Victim = Target;
+			Result.Wall = nullptr;
 			Result.End = OnBullet;
 		}
 	}
@@ -95,6 +97,7 @@ FPWShotResult UPWHitRewindSubsystem::TraceShot(const AActor& Shooter, const FVec
 			NearestSquared = DistanceSquared;
 			Result.Victim = nullptr;
 			Result.Vehicle = Target;
+			Result.Wall = nullptr;
 			Result.End = Entry;
 		}
 	}

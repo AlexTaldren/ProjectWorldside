@@ -5,6 +5,7 @@
 #include "PWHUD.generated.h"
 
 class APWCharacter;
+class APWSupplyVehicle;
 class APWVehicle;
 
 /** A plain on-screen display drawn in code: crosshair, health, ammo, bases, friends and messages. */
@@ -29,6 +30,10 @@ private:
 	/** The vehicle's health, this seat's gun, and the keys. */
 	void DrawRide(const APWCharacter& Soldier, float Scale);
 	void DrawDeath(float Scale);
+
+	/** What the driver of a supply vehicle carries, and what to do with it. */
+	void DrawSupplies(const APWSupplyVehicle& Vehicle, float Scale);
+
 	/** The row of bases at the top: who holds each one, and who is taking it. */
 	void DrawBases(float Scale);
 

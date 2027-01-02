@@ -98,6 +98,12 @@ EPWFaction APWBattlefield::GetHomeAt(const FVector& Location)
 	return Location.X < -HomeLine ? EPWFaction::Compact : Location.X > HomeLine ? EPWFaction::Brood : EPWFaction::None;
 }
 
+FVector APWBattlefield::GetHomeCentre(EPWFaction Faction)
+{
+	constexpr double Middle = (HomeLine + HalfLength) / 2.0;
+	return FVector(Faction == EPWFaction::Compact ? -Middle : Middle, 0.0, 0.0);
+}
+
 FVector APWBattlefield::KeepInside(const FVector& Location, double Margin)
 {
 	const double Edge = Margin + 50.0; // The edge walls are a metre thick.
@@ -152,6 +158,7 @@ void APWBattlefield::SpawnVehiclePads()
 		{
 			// Ground vehicles stand in line with the outer gates, and flyers closer to where soldiers appear.
 			AddPad(17300.0, Flank * 6000.0, bCompact ? TSubclassOf<APWVehicle>(APWTank::StaticClass()) : TSubclassOf<APWVehicle>(APWSiegeBeast::StaticClass()));
+			AddPad(17300.0, Flank * 7800.0, bCompact ? TSubclassOf<APWVehicle>(APWSupplyTruck::StaticClass()) : TSubclassOf<APWVehicle>(APWBearer::StaticClass()));
 			AddPad(18300.0, Flank * 3900.0, bCompact ? TSubclassOf<APWVehicle>(APWGunship::StaticClass()) : TSubclassOf<APWVehicle>(APWWyrm::StaticClass()));
 		}
 	}
@@ -190,6 +197,9 @@ void APWBattlefield::SpawnBases()
 				Spot->Point = Point;
 			}
 		}
+		// Outside the cover around the console, until bases have a courtyard for it.
+		const FVector PadLocation = Base.Location + FVector(Base.Location.X > 0.0 ? -1900.0 : 1900.0, 0.0, 0.0);
+		World->SpawnActor<APWVehiclePad>(PadLocation, FRotator::ZeroRotator)->SetUpAtBase(Point, APWTank::StaticClass(), APWSiegeBeast::StaticClass());
 	}
 
 	// 32 spots in each home, for the 64 players of the prototype.
