@@ -4,6 +4,7 @@
 #include "Engine/NetDriver.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerState.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMemory.h"
 #include "HAL/PlatformMisc.h"
@@ -13,6 +14,12 @@
 #include "PWBotController.h"
 #include "PWCharacter.h"
 #include "ProjectWorldside.h"
+#include "Serialization/BitReader.h"
+#include "UObject/CoreNet.h"
+#if UE_WITH_IRIS
+#include "Iris/ReplicationSystem/Prioritization/SphereNetObjectPrioritizer.h"
+#include "Iris/ReplicationSystem/ReplicationSystem.h"
+#endif
 
 namespace
 {
@@ -53,6 +60,115 @@ void APWScaleViewer::GetPlayerViewPoint(FVector& Location, FRotator& Rotation) c
 	Rotation = Target->GetActorRotation();
 }
 
+void UPWScaleConnection::InitConnection(UNetDriver* InDriver, EConnectionState InState, const FURL& InURL, int32 InConnectionSpeed, int32 InMaxPacket)
+{
+	Super::InitConnection(InDriver, InState, InURL, InConnectionSpeed, InMaxPacket);
+#if UE_WITH_IRIS
+	// Real connections do this in InitBase, which pretend ones never call.
+	if (UReplicationSystem* Iris = Driver->GetReplicationSystem())
+	{
+		const uint32 Id = GetConnectionHandle().GetParentConnectionId();
+		Iris->AddConnection(Id);
+		Iris->SetConnectionUserData(Id, this);
+	}
+#endif
+}
+
+void UPWScaleConnection::HandleClientPlayer(APlayerController* PC, UNetConnection* NetConnection)
+{
+	Super::HandleClientPlayer(PC, NetConnection);
+#if UE_WITH_IRIS
+	// For real players this happens when they have joined.
+	if (UReplicationSystem* Iris = Driver->GetReplicationSystem())
+	{
+		Iris->SetReplicationEnabledForConnection(GetConnectionHandle().GetParentConnectionId(), true);
+	}
+#endif
+}
+
+void UPWScaleConnection::LowLevelSend(void* Data, int32 CountBits, FOutPacketTraits& Traits)
+{
+	Super::LowLevelSend(Data, CountBits, Traits);
+	if (Driver->IsUsingIrisReplication() && HasIrisData(Data, CountBits))
+	{
+		// Unreal raises the number only after sending, so this is still the number of this packet.
+		Unanswered.Add(OutPacketId);
+	}
+}
+
+void UPWScaleConnection::AnswerPackets()
+{
+	if (Unanswered.IsEmpty())
+	{
+		return;
+	}
+	const TArray<int32> Packets = MoveTemp(Unanswered);
+	Unanswered.Reset();
+	const int32 Index = GetIrisChannelIndex();
+	for (const int32 Packet : Packets)
+	{
+		// The first answer only opens the channel. Each later one must match the oldest packet that Iris still remembers.
+		if (UChannel* Channel = Channels.IsValidIndex(Index) ? Channels[Index].Get() : nullptr)
+		{
+			Channel->ReceivedAck(Packet);
+		}
+	}
+}
+
+int32 UPWScaleConnection::GetIrisChannelIndex() const
+{
+	const FChannelDefinition* Definition = Driver->ChannelDefinitionMap.Find(NAME_DataStream);
+	return Definition ? Definition->StaticChannelIndex : INDEX_NONE;
+}
+
+bool UPWScaleConnection::HasIrisData(const void* Data, int32 CountBits) const
+{
+	const uint32 IrisChannel = static_cast<uint32>(GetIrisChannelIndex());
+	// Packets that count themselves as received have no header, only bunches in the order SendRawBunch writes them, and one last bit.
+	FBitReader Packet(static_cast<const uint8*>(Data), CountBits - 1);
+	while (Packet.GetBitsLeft() > 0)
+	{
+		const bool bOpenOrClose = Packet.ReadBit() != 0;
+		const bool bOpen = bOpenOrClose && Packet.ReadBit() != 0;
+		const bool bClose = bOpenOrClose && Packet.ReadBit() != 0;
+		if (bClose)
+		{
+			Packet.ReadInt(static_cast<uint32>(EChannelCloseReason::MAX));
+		}
+		Packet.ReadBit(); // Paused
+		const bool bReliable = Packet.ReadBit() != 0;
+		uint32 Channel = 0;
+		Packet.SerializeIntPacked(Channel);
+		if (!Packet.IsError() && Channel == IrisChannel)
+		{
+			return true;
+		}
+		Packet.ReadBit(); // Has exports
+		Packet.ReadBit(); // Has names that must be known first
+		if (Packet.ReadBit() != 0)
+		{
+			// First part, last part of the exports, last part
+			Packet.ReadBit();
+			Packet.ReadBit();
+			Packet.ReadBit();
+		}
+		if (bOpen || bReliable)
+		{
+			FName ChannelName;
+			UPackageMap::StaticSerializeName(Packet, ChannelName);
+		}
+		const uint32 BunchBits = Packet.ReadInt(MaxPacket * 8);
+		uint8 Skipped[MAX_PACKET_SIZE];
+		if (Packet.IsError() || BunchBits > sizeof(Skipped) * 8 || BunchBits > Packet.GetBitsLeft())
+		{
+			ensureMsgf(false, TEXT("SCALE: could not read a packet of %d bits, so Iris may wait for it for ever"), CountBits);
+			return false;
+		}
+		Packet.SerializeBits(Skipped, BunchBits);
+	}
+	return false;
+}
+
 bool UPWScaleTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	return Super::ShouldCreateSubsystem(Outer) && IsRunningDedicatedServer() && FParse::Param(FCommandLine::Get(), TEXT("PWScale"));
@@ -72,16 +188,35 @@ void UPWScaleTestSubsystem::OnWorldBeginPlay(UWorld& World)
 	}
 	FParse::Value(FCommandLine::Get(), TEXT("PWScaleViewers="), WantedViewers);
 	float SoldierRate = 0.0f;
-	if (FParse::Value(FCommandLine::Get(), TEXT("PWScaleSoldierRate="), SoldierRate) && SoldierRate > 0.0f)
+	FParse::Value(FCommandLine::Get(), TEXT("PWScaleSoldierRate="), SoldierRate);
+	float Range = 0.0f;
+	FParse::Value(FCommandLine::Get(), TEXT("PWScaleRange="), Range);
+	int32 Groups = 1;
+	FParse::Value(FCommandLine::Get(), TEXT("PWScaleGroups="), Groups);
+	APWCharacter::ScaleTestGroups = FMath::Max(1, Groups);
+	if (SoldierRate > 0.0f || Range > 0.0f || Groups > 1)
 	{
-		World.AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateLambda([SoldierRate](AActor* Actor)
+		World.AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateLambda([SoldierRate, Range, Groups, LastId = 0](AActor* Actor) mutable
 		{
 			if (Actor && Actor->IsA<APWCharacter>())
 			{
-				Actor->SetNetUpdateFrequency(SoldierRate);
+				if (SoldierRate > 0.0f)
+				{
+					Actor->SetNetUpdateFrequency(SoldierRate);
+				}
+				if (Range > 0.0f)
+				{
+					Actor->SetNetCullDistanceSquared(FMath::Square(Range * 100.0f));
+				}
+			}
+			else if (APlayerState* State = Groups > 1 ? Cast<APlayerState>(Actor) : nullptr)
+			{
+				// Unreal numbers only people, and the groups need a number for each bot. Bots join one side after the other.
+				State->SetPlayerId(++LastId);
 			}
 		}));
 	}
+	UE_LOG(LogWorldside, Display, TEXT("SCALE OPTIONS: soldierrate=%.0f range=%.0f groups=%d"), SoldierRate, Range, APWCharacter::ScaleTestGroups);
 	FParse::Value(FCommandLine::Get(), TEXT("PWScaleSettle="), SettleSeconds);
 	FParse::Value(FCommandLine::Get(), TEXT("PWScaleSeconds="), MeasureSeconds);
 
@@ -95,6 +230,7 @@ void UPWScaleTestSubsystem::OnWorldBeginPlay(UWorld& World)
 void UPWScaleTestSubsystem::Deinitialize()
 {
 	FPWScopedCost::bMeasuring = false;
+	APWCharacter::ScaleTestGroups = 1;
 	FWorldDelegates::OnWorldTickStart.Remove(Handles[0]);
 	FWorldDelegates::OnWorldPreActorTick.Remove(Handles[1]);
 	FWorldDelegates::OnWorldPostActorTick.Remove(Handles[2]);
@@ -146,6 +282,10 @@ void UPWScaleTestSubsystem::TickStarted(UWorld* World, ELevelTick TickType, floa
 		Work.Add(static_cast<float>((Now - TickStart - FApp::GetIdleTime()) * 1000.0));
 	}
 	TickStart = Now;
+	for (UPWScaleConnection* Connection : Connections)
+	{
+		Connection->AnswerPackets();
+	}
 }
 
 void UPWScaleTestSubsystem::ActorsStarted(UWorld* World, ELevelTick TickType, float DeltaSeconds)
@@ -176,6 +316,14 @@ void UPWScaleTestSubsystem::TickEnded(UWorld* World, ELevelTick TickType, float 
 		// Unreal can go on loading for longer than the settling time after the world starts.
 		bTicked = true;
 		StageStart = Now;
+#if UE_WITH_IRIS
+		if (IsUsingIris())
+		{
+			const USphereNetObjectPrioritizerConfig* Priority = GetDefault<USphereNetObjectPrioritizerConfig>();
+			UE_LOG(LogWorldside, Display, TEXT("SCALE IRIS: outerpriority=%.2f outsidepriority=%.2f mostconnections=%u"),
+				Priority->OuterPriority, Priority->OutsidePriority, World->GetNetDriver()->GetReplicationSystem()->GetMaxConnectionCount() - 1);
+		}
+#endif
 	}
 	if (!bMeasuring)
 	{
@@ -230,6 +378,14 @@ void UPWScaleTestSubsystem::AddViewers()
 		{
 			return;
 		}
+#if UE_WITH_IRIS
+		// Iris has a fixed number of places, and number 0 is never used. Unreal stops if it is given more.
+		const UReplicationSystem* Iris = Driver->GetReplicationSystem();
+		if (Iris && Driver->ClientConnections.Num() + 1 >= static_cast<int32>(Iris->GetMaxConnectionCount()))
+		{
+			return;
+		}
+#endif
 		if (Watched.Contains(*It))
 		{
 			continue;
@@ -238,7 +394,7 @@ void UPWScaleTestSubsystem::AddViewers()
 		APWScaleViewer* Viewer = World->SpawnActor<APWScaleViewer>();
 		Viewer->Bot = *It;
 		// As in Unreal's own net.SimulateConnections command, which makes every connection look from the same place.
-		USimulatedClientNetConnection* Connection = NewObject<USimulatedClientNetConnection>();
+		UPWScaleConnection* Connection = NewObject<UPWScaleConnection>();
 		Connection->InitConnection(Driver, USOCK_Open, World->URL, BytesPerSecondForEach);
 		Connection->InitSendBuffer();
 		Driver->AddClientConnection(Connection);
@@ -249,10 +405,16 @@ void UPWScaleTestSubsystem::AddViewers()
 	}
 }
 
+bool UPWScaleTestSubsystem::IsUsingIris() const
+{
+	const UNetDriver* Driver = GetWorld()->GetNetDriver();
+	return Driver && Driver->IsUsingIrisReplication();
+}
+
 double UPWScaleTestSubsystem::GetBytesSent() const
 {
 	double Bytes = 0.0;
-	for (const USimulatedClientNetConnection* Connection : Connections)
+	for (const UPWScaleConnection* Connection : Connections)
 	{
 		Bytes += static_cast<uint32>(Connection->OutTotalBytes);
 	}
@@ -263,22 +425,30 @@ void UPWScaleTestSubsystem::SampleAges()
 {
 	constexpr int32 PlayersToSample = 20;
 	constexpr double NearDistance = 5000.0;
-	for (USimulatedClientNetConnection* Connection : Connections)
+	for (UPWScaleConnection* Connection : Connections)
 	{
 		++ConnectionSamples;
 		SaturatedSamples += Connection->IsNetReady() ? 0 : 1;
+	}
+	if (IsUsingIris())
+	{
+		return; // It has no channel for each soldier, and no time of the last news.
 	}
 	const int32 Count = FMath::Min(PlayersToSample, Connections.Num());
 	for (int32 Number = 0; Number < Count; ++Number)
 	{
 		const int32 Index = Number * Connections.Num() / Count;
-		USimulatedClientNetConnection* Connection = Connections[Index];
+		UPWScaleConnection* Connection = Connections[Index];
 		const AActor* Eye = Viewers[Index]->GetViewTarget();
 		const double Now = Connection->Driver->GetElapsedTime();
 		for (TActorIterator<APWCharacter> It(GetWorld()); It; ++It)
 		{
 			const double Distance = FVector::Dist(Eye->GetActorLocation(), It->GetActorLocation());
 			if (*It == Eye || !It->IsAlive() || It->IsRiding() || FMath::Square(Distance) > It->GetNetCullDistanceSquared())
+			{
+				continue;
+			}
+			if (APWCharacter::ScaleTestGroups > 1 && It->IsInOtherScaleTestGroup(Eye))
 			{
 				continue;
 			}
@@ -321,15 +491,21 @@ void UPWScaleTestSubsystem::Report()
 	const int32 Sampled = FMath::Min(20, Connections.Num());
 	const double InRange = Sampled > 0 ? SamplesEach / (Sampled * FMath::Max(1.0, static_cast<double>(ConnectionSamples) / Connections.Num())) : 0.0;
 	const double Average = Mean(Work);
+	const bool bIris = IsUsingIris();
+	const auto UnlessIris = [bIris](double Value)
+	{
+		return bIris ? -1.0 : Value; // Not known
+	};
 	UE_LOG(LogWorldside, Display,
 		TEXT("SCALE: soldiers=%d alive=%d riding=%d viewers=%d hz=%.1f work=%.2f work95=%.2f workmax=%.2f receive=%.2f simulate=%.2f send=%.2f")
 		TEXT(" bots=%.2f walking=%.2f history=%.2f shots=%.2f gates=%.2f shotchecks=%.1f gamespeed=%.2f netspeed=%.2f kBps=%.1f saturated=%.0f inrange=%.0f missing=%.1f")
-		TEXT(" agenear50=%.0f agenear95=%.0f age50=%.0f age95=%.0f memoryMB=%.0f"),
+		TEXT(" agenear50=%.0f agenear95=%.0f age50=%.0f age95=%.0f memoryMB=%.0f replication=%d"),
 		Stages[Stage], Alive, Riding, Connections.Num(), Work.Num() / Seconds, Average, Middle(Work, 0.95), Middle(Work, 1.0),
 		Receiving * 1000.0 / Frames, Simulating * 1000.0 / Frames, Sending * 1000.0 / Frames,
 		CostMs(EPWCost::BotBrains), CostMs(EPWCost::Walking), CostMs(EPWCost::History), CostMs(EPWCost::Shots), CostMs(EPWCost::Gates),
 		FPWScopedCost::Calls[static_cast<int32>(EPWCost::Shots)] / Frames, GameSpeed, NetSpeed, BytesEach / 1000.0,
-		100.0 * SaturatedSamples / FMath::Max<int64>(1, ConnectionSamples), InRange, 100.0 * Missing / SamplesEach,
-		Middle(AgesNear, 0.5) / NetSpeed, Middle(AgesNear, 0.95) / NetSpeed, Middle(Ages, 0.5) / NetSpeed, Middle(Ages, 0.95) / NetSpeed,
-		FPlatformMemory::GetStats().UsedPhysical / 1048576.0);
+		100.0 * SaturatedSamples / FMath::Max<int64>(1, ConnectionSamples), UnlessIris(InRange), UnlessIris(100.0 * Missing / SamplesEach),
+		UnlessIris(Middle(AgesNear, 0.5) / NetSpeed), UnlessIris(Middle(AgesNear, 0.95) / NetSpeed),
+		UnlessIris(Middle(Ages, 0.5) / NetSpeed), UnlessIris(Middle(Ages, 0.95) / NetSpeed),
+		FPlatformMemory::GetStats().UsedPhysical / 1048576.0, bIris ? 1 : 0);
 }

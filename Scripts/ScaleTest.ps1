@@ -93,6 +93,9 @@ function Add-Result($Result) {
     Write-Host "  Other programs used about $other% of the processor."
 }
 
+# The games must use the same way of sending updates as the server.
+$gameOptions = if ($ServerOptions -match '-UseIrisReplication=1\b') { ' -UseIrisReplication=1' } else { '' }
+
 $results = @()
 try {
     if ($Draw) {
@@ -101,7 +104,7 @@ try {
             $server = Start-Unreal 'UnrealEditor-Cmd.exe' "Server$count.log" "-server -port=$Port -PWBots=$each -nullrhi $ServerOptions"
             Wait-ForServer $server "Server$count.log"
             Start-Sleep -Seconds $Settle
-            $options = "127.0.0.1:$Port -game -RenderOffscreen -windowed -ResX=$Width -ResY=$Height -PWBot -PWBotCapture -PWBotFrameTimes -PWBotSeconds=$($Seconds + 25) -ExecCmds=`"t.MaxFPS 0, r.VSync 0`""
+            $options = "127.0.0.1:$Port -game -RenderOffscreen -windowed -ResX=$Width -ResY=$Height -PWBot -PWBotCapture -PWBotFrameTimes -PWBotSeconds=$($Seconds + 25) -ExecCmds=`"t.MaxFPS 0, r.VSync 0`"$gameOptions"
             if ($Photos) { $options += ' -PWBotPhotos' }
             $game = Start-Unreal 'UnrealEditor.exe' "Game$count.log" $options
             $deadline = (Get-Date).AddSeconds($TimeoutSeconds + $Seconds)
@@ -126,7 +129,7 @@ try {
         Wait-ForServer $server 'Server.log'
         Write-Host "Server is up. This takes about $([Math]::Ceiling($Stages.Count * ($Settle + $Seconds) / 60)) minutes."
         for ($i = 1; $i -le $Clients; $i++) {
-            $null = Start-Unreal 'UnrealEditor-Cmd.exe' "Client$i.log" "127.0.0.1:$Port -game -nullrhi -PWBot -PWBotCapture -PWBotSeconds=0 -ExecCmds=`"t.MaxFPS 60`""
+            $null = Start-Unreal 'UnrealEditor-Cmd.exe' "Client$i.log" "127.0.0.1:$Port -game -nullrhi -PWBot -PWBotCapture -PWBotSeconds=0 -ExecCmds=`"t.MaxFPS 60`"$gameOptions"
         }
         $deadline = (Get-Date).AddSeconds(($Stages.Count * ($Settle + $Seconds)) * 2 + $TimeoutSeconds)
         $shown = 0

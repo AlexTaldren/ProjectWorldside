@@ -3,6 +3,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerState.h"
 #include "PWBlocks.h"
 #include "PWGameMode.h"
 #include "PWHealthComponent.h"
@@ -11,6 +12,8 @@
 #include "PWUseComponent.h"
 #include "PWVehicle.h"
 #include "PWWeaponComponent.h"
+
+int32 APWCharacter::ScaleTestGroups = 1;
 
 APWCharacter::APWCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPWMovementComponent>(ACharacter::CharacterMovementComponentName))
@@ -159,8 +162,24 @@ void APWCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdj
 	UpdatePose();
 }
 
-void APWCharacter::UpdatePose()
+bool APWCharacter::IsNetRelevantFor(const AActor* RealViewer, const AActor* ViewTarget, const FVector& SrcLocation) const
 {
+	if (ScaleTestGroups > 1 && IsInOtherScaleTestGroup(ViewTarget))
+	{
+		return false;
+	}
+	return Super::IsNetRelevantFor(RealViewer, ViewTarget, SrcLocation);
+}
+
+bool APWCharacter::IsInOtherScaleTestGroup(const AActor* ViewTarget) const
+{
+	const APawn* Viewer = Cast<APawn>(ViewTarget);
+	const APlayerState* Mine = GetPlayerState();
+	const APlayerState* Theirs = Viewer ? Viewer->GetPlayerState() : nullptr;
+	return Mine && Theirs && Mine->GetPlayerId() % ScaleTestGroups != Theirs->GetPlayerId() % ScaleTestGroups;
+}
+
+void APWCharacter::UpdatePose(){
 	const double HalfHeight = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	if (IsAlive())
 	{

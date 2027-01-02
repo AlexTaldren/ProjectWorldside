@@ -33,6 +33,11 @@ public:
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual bool IsNetRelevantFor(const AActor* RealViewer, const AActor* ViewTarget, const FVector& SrcLocation) const override;
+
+	/** For scale tests only, see UPWScaleTestSubsystem. Above 1, soldiers are in this many groups that are never told of each other. */
+	static int32 ScaleTestGroups;
+	bool IsInOtherScaleTestGroup(const AActor* ViewTarget) const;
 
 	UPWHealthComponent* GetHealth() const { return Health; }
 	UPWWeaponComponent* GetWeapon() const { return Weapon; }
