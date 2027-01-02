@@ -108,6 +108,16 @@ namespace
 			Out.Spawns.Add(New);
 		}
 
+		/** The hole for the basement. This layout only uses the part between these two lines. */
+		void Hole(double South, double North)
+		{
+			constexpr double Wide = FPWLayout::HoleHalfWidth;
+			Out.bBasement = true;
+			Out.Basement = Panel(FVector(-Wide, FPWLayout::HoleSouth, 0), FVector(Wide, FPWLayout::HoleNorth, 0));
+			Box(FVector(-Wide, FPWLayout::HoleSouth, -Slab), FVector(Wide, South, 0), EPWPaint::Floor);
+			Box(FVector(-Wide, North, -Slab), FVector(Wide, FPWLayout::HoleNorth, 0), EPWPaint::Floor);
+		}
+
 		static FPWBox Panel(const FVector& A, const FVector& B)
 		{
 			FPWBox New;
@@ -273,8 +283,7 @@ namespace
 		constexpr double Up = FPWLayout::FloorHeight;
 		const FPWBox Area = FBuilder::Panel(FVector(-1300, -2000, 0), FVector(1300, 200, 0));
 		const auto Hole = [](double X0, double X1, double Y0, double Y1) { return FBuilder::Panel(FVector(X0, Y0, 0), FVector(X1, Y1, 0)); };
-		B.Out.bBasement = true;
-		B.Out.Basement = Area;
+		B.Hole(-2000, 200);
 
 		for (const double Foot : { Down - Slab, 0.0, Up })
 		{
@@ -811,8 +820,7 @@ namespace
 		constexpr double Inner = 1080.0;
 		constexpr double Down = -FPWLayout::FloorHeight;
 		constexpr double Up = FPWLayout::FloorHeight;
-		B.Out.bBasement = true;
-		B.Out.Basement = FBuilder::Panel(FVector(-Half, -Half, 0), FVector(Half, Half, 0));
+		B.Hole(-Half, Half);
 
 		// The round wall. The front has the door and a wide window above it, with a narrower window on each side.
 		FCells Shell(Cell, Half);

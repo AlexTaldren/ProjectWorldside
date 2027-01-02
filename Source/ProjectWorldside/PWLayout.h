@@ -79,7 +79,10 @@ struct FPWLayout
 	/** The console in the control room, on the floor. */
 	FVector Console = FVector::ZeroVector;
 
-	/** A hole in the map's ground for the basement, if there is one. */
+	/**
+	 * A hole in the map's ground for the basement, if there is one. It is the same for every kind of main base, so that one can be
+	 * rebuilt as another. Each fills the part that it has no use for.
+	 */
 	bool bBasement = false;
 	FPWBox Basement;
 
@@ -107,4 +110,7 @@ struct FPWLayout
 
 	static constexpr double FloorHeight = 400.0;
 	static constexpr double HiveGate = -2200.0;
+	static constexpr double HoleHalfWidth = 1300.0;
+	static constexpr double HoleSouth = -2000.0;
+	static constexpr double HoleNorth = 1300.0;
 };

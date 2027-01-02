@@ -77,6 +77,24 @@ public:
 	/** Server only. A soldier has held the use key for long enough. */
 	void Use(EPWFaction Faction, const FString& PlayerName);
 
+	// Razing a hive, and building the holder's own kind of base in its place.
+
+	/** A hive or spire that isn't the Brood's. Its shields don't work. */
+	bool IsDamagedHive() const;
+	bool IsRebuilding() const { return RebuildLeft > 0.0f; }
+	float GetRebuildLeft() const { return RebuildLeft; }
+	float GetRebuildSeconds() const { return bMainBase ? 300.0f : 90.0f; }
+	float GetRebuildCost() const { return bMainBase ? GetRebuildSeconds() * EnergyForRebuilding : 0.0f; }
+
+	/** An attack, or an outage, makes the work stand still. */
+	bool IsRebuildHeldUp() const;
+
+	/** Whether holding the use key at the console would start it. Only people decide that, not bots. */
+	bool CanRebuild(EPWFaction Faction) const { return Faction == State.Holder && IsDamagedHive() && !IsRebuilding() && State.Attacker == EPWFaction::None; }
+
+	/** Server only. This is the new building in the place of the old one. */
+	void TakeOver(const APWCapturePoint& Old);
+
 	/** Server only. Back to how the war began. */
 	void ResetToStart();
 
@@ -137,7 +155,13 @@ private:
 	UFUNCTION()
 	void OnRep_State() { UpdateLook(); }
 
+	/** Server only. The last thing in a tick, because this actor is gone when the work is done. */
+	void WorkOnRebuild(float DeltaSeconds);
+
 	static constexpr float HackedSeconds = 90.0f;
+
+	/** For each second. A supply truck brings enough for two and a half rebuilds. */
+	static constexpr float EnergyForRebuilding = 2.0f;
 
 	const FPWLayout* Layout = nullptr;
 
@@ -150,6 +174,11 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_State)
 	uint8 HackedDoors = 0;
+
+	/** Seconds, or 0 when nobody is rebuilding. It changes once a second. */
+	UPROPERTY(Replicated)
+	float RebuildLeft = 0.0f;
+	float SecondsToWork = 0.0f;
 
 	UPROPERTY(Replicated)
 	FString DisplayName;

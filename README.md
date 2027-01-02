@@ -88,6 +88,10 @@ The two towers on that side are **spires**. Each ramp is on the other side from 
 A building keeps its layout when it is taken, but its look changes. The Brood infests what others have built: creep spreads from the
 console over walls, floors and ceilings in about 45 seconds (`PWCreep`). A hive in other hands dries out.
 
+**Razing a hive.** When another side holds a hive or a spire, its shields stay down. Hold E at the console to raze it and build a base of
+your own there. That takes 5 minutes and 600 energy for a hive, and 90 seconds for a spire. The work stands still during an attack and
+without power, and stops if the place is lost. Then everyone inside is moved out, and the new building stands. A new war brings the hives back.
+
 Their shapes are in `PWLayout.cpp`. Bots find their way with `PWRoutes`, which works out every path from the same shapes.
 
 ## Vehicles

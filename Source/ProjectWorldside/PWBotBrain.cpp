@@ -84,7 +84,7 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 	const AActor* Enemy = IsTargetAlive(Target.Get()) ? Target.Get() : nullptr;
 	const APWCapturePoint* Base = Goal.Get();
 	const FPWUseTarget Usable = Soldier.GetUse()->FindTarget();
-	const bool bAtConsole = Base && Usable.Point == Base && Usable.Door == INDEX_NONE;
+	const bool bAtConsole = Base && Usable.Point == Base && Usable.Door == INDEX_NONE && Base->CanUse(Soldier.GetFaction());
 	const bool bAtDoor = !bAtConsole && IsAtLockedDoor(Soldier);
 	// Get in with a fresh press of the key, as a person would. At a console, holding it does something else.
 	APWVehicle* Vehicle = Ride.Get();

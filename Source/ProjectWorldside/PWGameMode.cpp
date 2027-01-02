@@ -485,6 +485,7 @@ void APWGameMode::PointTaken()
 void APWGameMode::RestartWar()
 {
 	GetGameState<APWGameState>()->Winner = EPWFaction::None;
+	APWBattlefield::RestoreBases(GetWorld());
 	for (APWCapturePoint* Point : APWCapturePoint::GetAll(GetWorld()))
 	{
 		Point->ResetToStart();

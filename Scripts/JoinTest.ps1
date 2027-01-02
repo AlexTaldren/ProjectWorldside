@@ -8,6 +8,7 @@
 #   -Supply     like -Capture, but the bots drive supply trucks, and the test needs one to bring energy to a base
 #   -Energy 200 what each base starts with, out of 1000, to test what happens when it runs out
 #   -HackSeconds 30  how long a main base hack takes, instead of 15 minutes
+#   -RebuildSeconds 20  hives that the Compact takes are razed and rebuilt at once, in this time
 #   -Lag 100    delays everything the bots send by 100 ms, to test the server's lag correction
 param(
     [int]$Bots = 2,
@@ -19,6 +20,7 @@ param(
     [switch]$Supply,
     [int]$Energy = -1,
     [int]$HackSeconds = 0,
+    [int]$RebuildSeconds = 0,
     [int]$Lag = 0,
     [int]$Port = 7777,
     [int]$TimeoutSeconds = 300,
@@ -68,6 +70,7 @@ try {
     if (-not $Capture) { $serverOptions += ' -PWArena' }
     if ($Brood) { $serverOptions += ' -PWArenaBrood' }
     if ($HackSeconds -gt 0) { $serverOptions += " -PWHackSeconds=$HackSeconds" }
+    if ($RebuildSeconds -gt 0) { $serverOptions += " -PWRebuildSeconds=$RebuildSeconds" }
     if ($Energy -ge 0) { $serverOptions += " -PWEnergy=$Energy" }
     if ($Fight) { $serverOptions += ' -LogCmds="LogWorldside Verbose"' }
     $server = Start-Unreal 'Server.log' $serverOptions
@@ -116,7 +119,7 @@ try {
         $fightWorked = $counts['KILL'] -gt 0 -and $counts['RESPAWNED'] -gt 0
     }
     if ($Capture) {
-        $events = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern 'LogWorldside: (Display: )?((CAPTURE|POINT|WAR|POWER|BASE SUPPLIED)[A-Z ]*: .*)$' -CaseSensitive)
+        $events = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern 'LogWorldside: (Display: )?((CAPTURE|POINT|WAR|POWER|BASE)[A-Z ]*: .*)$' -CaseSensitive)
         foreach ($event in $events) { Write-Host "  $($event.Matches[0].Groups[2].Value)" }
         $fightWorked = @($events | Where-Object { $_.Line -cmatch 'POINT TAKEN: ' }).Count -gt 0
     }

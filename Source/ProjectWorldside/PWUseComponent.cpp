@@ -72,7 +72,7 @@ FPWUseTarget UPWUseComponent::FindTarget() const
 	const FVector Location = Soldier->GetActorLocation();
 	for (TActorIterator<APWCapturePoint> It(GetWorld()); It; ++It)
 	{
-		if (It->IsAtConsole(Location) && It->CanUse(Soldier->GetFaction()))
+		if (It->IsAtConsole(Location) && (It->CanUse(Soldier->GetFaction()) || It->CanRebuild(Soldier->GetFaction())))
 		{
 			Target.Point = *It;
 			Target.Door = INDEX_NONE;

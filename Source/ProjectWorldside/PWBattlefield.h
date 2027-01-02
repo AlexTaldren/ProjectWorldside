@@ -5,6 +5,7 @@
 #include "PWFaction.h"
 #include "PWBattlefield.generated.h"
 
+class APWCapturePoint;
 class FPWRouteMap;
 struct FPWBox;
 struct FPWSite;
@@ -67,9 +68,25 @@ public:
 	/** How to walk or drive from anywhere to anywhere. For bots. */
 	static const FPWRouteMap& GetRoutes();
 
+	/** With the layouts that stand there now. */
 	static TArray<FPWSite> GetSites();
 
+	/** Every base says what it is when it appears, on the server and on each client, because a hive can be rebuilt. */
+	static void SetHive(int32 Index, bool bHive);
+
+	/** Server only. Puts another kind of building in the place of this one, which is destroyed. Everyone in it is moved outside. */
+	static void Rebuild(APWCapturePoint& Old, bool bHive);
+
+	/** Server only. Undoes every rebuild, for a new war. */
+	static void RestoreBases(UWorld* World);
+
 private:
+	/** Server only. A base or tower with its spawn spots and its vehicle pad. */
+	static APWCapturePoint* PlaceBase(UWorld* World, int32 Index, bool bHive);
+
+	/** One bit for each place that is a hive or a spire now. */
+	static uint32& GetHives();
+
 	/** The walls in front of both homes, each with three gates between its pieces. */
 	static TArray<FPWBox> GetHomeWalls();
 

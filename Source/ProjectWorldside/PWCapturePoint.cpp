@@ -13,6 +13,7 @@
 #include "Misc/Parse.h"
 #include "Net/UnrealNetwork.h"
 #include "PWBaseEnergyComponent.h"
+#include "PWBattlefield.h"
 #include "PWBlocks.h"
 #include "PWCharacter.h"
 #include "PWCreep.h"
@@ -140,6 +141,7 @@ void APWCapturePoint::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(APWCapturePoint, State);
 	DOREPLIFETIME(APWCapturePoint, OpenDoors);
 	DOREPLIFETIME(APWCapturePoint, HackedDoors);
+	DOREPLIFETIME(APWCapturePoint, RebuildLeft);
 	DOREPLIFETIME(APWCapturePoint, DisplayName);
 	DOREPLIFETIME(APWCapturePoint, Index);
 	DOREPLIFETIME(APWCapturePoint, LinkMask);
@@ -170,6 +172,10 @@ void APWCapturePoint::PostInitializeComponents()
 void APWCapturePoint::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!HasAuthority())
+	{
+		APWBattlefield::SetHive(Index, Layout->bHive); // The bots' route map needs it.
+	}
 	PWBlocks::Paint(SpawnTubes, FLinearColor(0.55f, 0.6f, 0.62f));
 	PWBlocks::Paint(Nests, FLinearColor(0.02f, 0.015f, 0.025f));
 	PWBlocks::Paint(NestGlow, FLinearColor(1.0f, 0.45f, 0.05f));
@@ -250,9 +256,56 @@ bool APWCapturePoint::IsNearConsole(const FVector& Location, double Range) const
 	return FMath::Abs(Location.Z - SoldierMiddle - Place.Z) < SameFloor && FVector::DistSquared2D(Location, Place) < Range * Range;
 }
 
+bool APWCapturePoint::IsDamagedHive() const
+{
+	return Layout->bHive && State.Holder != EPWFaction::None && State.Holder != EPWFaction::Brood;
+}
+
+bool APWCapturePoint::IsRebuildHeldUp() const
+{
+	return State.Attacker != EPWFaction::None || !Energy->IsPowered();
+}
+
+void APWCapturePoint::TakeOver(const APWCapturePoint& Old)
+{
+	State.Reset(Old.State.Holder);
+	Energy->Spend(Old.Energy->GetMissing() - Energy->GetMissing());
+	UE_LOG(LogWorldside, Display, TEXT("BASE REBUILT: %s for %s"), *DisplayName, PWFaction::Name(State.Holder));
+	UpdateLook();
+	ForceNetUpdate();
+}
+
+void APWCapturePoint::WorkOnRebuild(float DeltaSeconds)
+{
+	if (!IsRebuilding())
+	{
+		return;
+	}
+	SecondsToWork -= DeltaSeconds;
+	if (SecondsToWork > 0.0f)
+	{
+		return;
+	}
+	SecondsToWork += 1.0f;
+	if (IsRebuildHeldUp())
+	{
+		return;
+	}
+	if (bMainBase)
+	{
+		Energy->Spend(EnergyForRebuilding);
+	}
+	RebuildLeft -= 1.0f;
+	if (RebuildLeft <= 0.0f)
+	{
+		RebuildLeft = 0.0f;
+		APWBattlefield::Rebuild(*this, false); // This actor is destroyed now.
+	}
+}
+
 bool APWCapturePoint::AreShieldsUp() const
 {
-	return State.Holder != EPWFaction::None && Energy->IsPowered();
+	return State.Holder != EPWFaction::None && Energy->IsPowered() && !IsDamagedHive();
 }
 
 int32 APWCapturePoint::FindDoor(const FVector& Location, EPWFaction Faction) const
@@ -437,6 +490,11 @@ void APWCapturePoint::Tick(float DeltaSeconds)
 		const bool bFlash = FMath::Fmod(GetWorld()->GetTimeSeconds(), 1.0) < 0.5;
 		PWBlocks::Paint(Flag, PWFaction::Color(bFlash ? State.Attacker : State.Holder));
 	}
+
+	if (HasAuthority())
+	{
+		WorkOnRebuild(DeltaSeconds);
+	}
 }
 
 void APWCapturePoint::Use(EPWFaction Faction, const FString& PlayerName)
@@ -445,6 +503,13 @@ void APWCapturePoint::Use(EPWFaction Faction, const FString& PlayerName)
 	if (bMainBase)
 	{
 		FParse::Value(FCommandLine::Get(), TEXT("PWHackSeconds="), Timer); // Tests can't wait for that long.
+	}
+	if (CanRebuild(Faction))
+	{
+		RebuildLeft = GetRebuildSeconds();
+		UE_LOG(LogWorldside, Display, TEXT("BASE REBUILDING: %s by %s for %s"), *DisplayName, *PlayerName, PWFaction::Name(Faction));
+		ForceNetUpdate();
+		return;
 	}
 	const EPWFaction OldHolder = State.Holder;
 	if (!CanUse(Faction) || !State.Use(Faction, IsReachableBy(Faction), Timer))
@@ -466,6 +531,13 @@ void APWCapturePoint::HandOver()
 {
 	UE_LOG(LogWorldside, Display, TEXT("POINT TAKEN: %s now belongs to %s"), *DisplayName, PWFaction::Name(State.Holder));
 	HackedDoors = 0;
+	RebuildLeft = 0.0f;
+	// For tests, where nobody is there to decide it.
+	float TestSeconds = 0.0f;
+	if (IsDamagedHive() && FParse::Value(FCommandLine::Get(), TEXT("PWRebuildSeconds="), TestSeconds))
+	{
+		RebuildLeft = TestSeconds;
+	}
 	UpdateLook();
 	ForceNetUpdate();
 	if (APWGameMode* GameMode = GetWorld()->GetAuthGameMode<APWGameMode>())
@@ -478,6 +550,7 @@ void APWCapturePoint::ResetToStart()
 {
 	State.Reset(StartHolder);
 	Energy->ResetToStart();
+	RebuildLeft = 0.0f;
 	HackedDoors = 0;
 	UpdateLook();
 	ForceNetUpdate();

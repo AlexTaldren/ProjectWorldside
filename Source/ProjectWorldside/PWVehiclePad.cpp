@@ -54,6 +54,15 @@ void APWVehiclePad::SetUpAtBase(APWCapturePoint* InBase, TSubclassOf<APWVehicle>
 	VehicleClass = GetClassFor(Faction);
 }
 
+void APWVehiclePad::TakeOver(const APWVehiclePad& Old)
+{
+	Older.Append(Old.Older);
+	if (Old.Current.Vehicle.IsValid())
+	{
+		Older.Add(Old.Current);
+	}
+}
+
 TSubclassOf<APWVehicle> APWVehiclePad::GetClassFor(EPWFaction Side) const
 {
 	if (Side == EPWFaction::Compact)
