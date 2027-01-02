@@ -115,6 +115,14 @@ To play against a second window on your own PC, open the menu next to the Play b
 
 To join a server yourself, open the console in the game with the key under Escape and type `open 127.0.0.1`.
 
+## Check how large a battle can get
+
+Close other heavy programs, then double-click `Scripts\ScaleTest.bat`. It fills the battle with bots in stages, from 32 to 500
+soldiers, and makes the server do the sending work for as many connected players. It takes about 10 minutes. In the results, `work`
+is how many milliseconds the server needs for each update. It has 33 for 30 updates a second.
+
+`Scripts\ScaleTest.bat -Draw` measures how fast the game draws instead. More options are at the top of `ScaleTest.ps1`.
+
 ## How shooting works
 
 Your PC shows your shot at once and tells the server where you aimed and when. The server checks your ammo, fire rate and

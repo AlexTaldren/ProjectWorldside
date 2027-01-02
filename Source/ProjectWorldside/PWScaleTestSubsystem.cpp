@@ -71,6 +71,17 @@ void UPWScaleTestSubsystem::OnWorldBeginPlay(UWorld& World)
 		Stages.Add(FCString::Atoi(*Part));
 	}
 	FParse::Value(FCommandLine::Get(), TEXT("PWScaleViewers="), WantedViewers);
+	float SoldierRate = 0.0f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("PWScaleSoldierRate="), SoldierRate) && SoldierRate > 0.0f)
+	{
+		World.AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateLambda([SoldierRate](AActor* Actor)
+		{
+			if (Actor && Actor->IsA<APWCharacter>())
+			{
+				Actor->SetNetUpdateFrequency(SoldierRate);
+			}
+		}));
+	}
 	FParse::Value(FCommandLine::Get(), TEXT("PWScaleSettle="), SettleSeconds);
 	FParse::Value(FCommandLine::Get(), TEXT("PWScaleSeconds="), MeasureSeconds);
 

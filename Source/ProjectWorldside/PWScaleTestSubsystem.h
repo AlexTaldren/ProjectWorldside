@@ -35,6 +35,7 @@ public:
  *
  *   -PWScaleStages=64,128     soldiers in each stage, both sides together
  *   -PWScaleViewers=0         pretend connections: -1 is one for each soldier, which is the default
+ *   -PWScaleSoldierRate=15   send news of each soldier at most this often a second, to see what that saves. Unreal's own limit is 100
  *   -PWScaleSettle=40         seconds to wait before measuring
  *   -PWScaleSeconds=30        seconds to measure
  */
