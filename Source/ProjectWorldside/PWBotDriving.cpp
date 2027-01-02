@@ -257,13 +257,38 @@ void FPWBotBrain::Fly(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector&
 	Rider.SetClimb(FMath::Clamp((CruiseHeight - Location.Z) / 500.0, -1.0, 1.0));
 }
 
+bool FPWBotBrain::FindBasePart(const APWCharacter& Soldier, const APWVehicle& Vehicle, const FVector& Pivot, const FPWGunRules& Rules, FVector& OutPlace) const
+{
+	constexpr double Range = 7000.0;
+	constexpr double AimHeight = 200.0;
+	const APWCapturePoint* Base = Goal.Get();
+	if (!Base || Rules.VehicleDamage < FPWEnergyState::HeavyDamage || Base->GetState().Holder != PWFaction::Other(Soldier.GetFaction())
+		|| !Base->GetEnergy()->IsInUse() || !Base->GetEnergy()->IsPowered() || FVector::Dist2D(Base->GetActorLocation(), Pivot) > Range)
+	{
+		return false;
+	}
+	// Whatever part of it is first in the way: a wall, a shield or a building. Cover in between is no use.
+	FHitResult Hit;
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWBotSiege), false, &Vehicle);
+	if (!Soldier.GetWorld()->LineTraceSingleByChannel(Hit, Pivot, Base->GetActorLocation() + FVector(0.0, 0.0, AimHeight), ECC_Visibility, Params)
+		|| UPWBaseEnergyComponent::FindFor(Hit.GetActor()) != Base->GetEnergy())
+	{
+		return false;
+	}
+	OutPlace = Hit.ImpactPoint;
+	return true;
+}
+
 void FPWBotBrain::FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AActor* Enemy, float DeltaSeconds)
 {
 	UPWRiderComponent& Rider = *Soldier.GetRider();
 	const int32 Seat = Rider.GetSeat();
 	const FPWGunRules& Rules = Vehicle.GetGun(Seat).Rules;
 	const FVector Pivot = Vehicle.GetGunPivot(Seat);
-	if (!Enemy)
+	// With nobody to shoot at, heavy guns wear down the energy of an enemy base.
+	FVector BasePart;
+	const bool bAtBase = !Enemy && FindBasePart(Soldier, Vehicle, Pivot, Rules, BasePart);
+	if (!Enemy && !bAtBase)
 	{
 		Rider.SetTriggerHeld(false);
 		Rider.SetAimPoint(Pivot + Vehicle.GetActorForwardVector() * 5000.0);
@@ -285,9 +310,9 @@ void FPWBotBrain::FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AAct
 
 	// Aim at where the enemy will be when the shot arrives, and above it by as much as the shot will drop.
 	const APWVehicle* EnemyVehicle = Cast<APWVehicle>(Enemy);
-	const FVector Now = EnemyVehicle ? EnemyVehicle->GetHullCenter() : Enemy->GetActorLocation();
+	const FVector Now = bAtBase ? BasePart : EnemyVehicle ? EnemyVehicle->GetHullCenter() : Enemy->GetActorLocation();
 	const double Flight = FVector::Dist(Now, Pivot) / Rules.Speed;
-	FVector At = Now + Enemy->GetVelocity() * Flight;
+	FVector At = bAtBase ? Now : Now + Enemy->GetVelocity() * Flight;
 	At.Z += 0.5 * Rules.Gravity * Flight * Flight;
 	const FVector Line = (At - Pivot).Rotation().Vector().RotateAngleAxis(AimError.Yaw, FVector::UpVector) + FVector(0, 0, FMath::Sin(FMath::DegreesToRadians(AimError.Pitch)));
 	Rider.SetAimPoint(Pivot + Line * FVector::Dist(At, Pivot));
@@ -312,5 +337,5 @@ void FPWBotBrain::FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AAct
 	{
 		bFriendInDanger = *It != &Vehicle && It->IsAlive() && It->GetFaction() == Soldier.GetFaction() && IsInDanger(It->GetHullCenter(), 300.0);
 	}
-	Rider.SetTriggerHeld(bBurst && !bFriendInDanger && !IsBlocked(Soldier, Pivot, Now, Enemy));
+	Rider.SetTriggerHeld(bBurst && !bFriendInDanger && (bAtBase || !IsBlocked(Soldier, Pivot, Now, Enemy)));
 }

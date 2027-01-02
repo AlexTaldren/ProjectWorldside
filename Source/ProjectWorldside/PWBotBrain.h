@@ -7,6 +7,7 @@ class APWCapturePoint;
 class APWCharacter;
 class APWSupplyVehicle;
 class APWVehicle;
+struct FPWGunRules;
 
 /**
  * Plays one soldier: walks to a base that its side can take or save, uses the console, and fights whoever it sees.
@@ -49,6 +50,8 @@ private:
 	/** The base of this side with the least energy, if that is below this share of a full one. */
 	static APWCapturePoint* FindHungryBase(const APWCharacter& Soldier, float BelowShare);
 	void Fly(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, const AActor* Enemy, float DeltaSeconds);
+	/** Where a heavy gun can hit the enemy base that this bot is heading for. Returns false if it can't, or if the power is out already. */
+	bool FindBasePart(const APWCharacter& Soldier, const APWVehicle& Vehicle, const FVector& Pivot, const FPWGunRules& Rules, FVector& OutPlace) const;
 	void FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AActor* Enemy, float DeltaSeconds);
 
 	void Aim(APWCharacter& Soldier, const FVector& At, float DeltaSeconds) const;
