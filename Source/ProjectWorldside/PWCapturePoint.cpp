@@ -161,19 +161,6 @@ void APWCapturePoint::PostInitializeComponents()
 void APWCapturePoint::BeginPlay()
 {
 	Super::BeginPlay();
-	const FLinearColor Colors[] = {
-		FLinearColor(0.2f, 0.22f, 0.24f),  // Wall
-		FLinearColor(0.34f, 0.35f, 0.35f), // Partition
-		FLinearColor(0.15f, 0.15f, 0.16f), // Floor
-		FLinearColor(0.5f, 0.3f, 0.08f),   // Trim
-		FLinearColor(0.18f, 0.24f, 0.14f), // Cover
-	};
-	static_assert(UE_ARRAY_COUNT(Colors) == static_cast<int32>(EPWPaint::Count));
-	for (int32 Paint = 0; Paint < Groups.Num(); ++Paint)
-	{
-		PWBlocks::Paint(Groups[Paint], Colors[Paint]);
-	}
-	PWBlocks::Paint(Paving, Colors[static_cast<int32>(EPWPaint::Floor)]);
 	PWBlocks::Paint(SpawnTubes, FLinearColor(0.55f, 0.6f, 0.62f));
 	PWBlocks::Paint(Nests, FLinearColor(0.02f, 0.015f, 0.025f));
 	PWBlocks::Paint(NestGlow, FLinearColor(1.0f, 0.45f, 0.05f));
@@ -462,7 +449,6 @@ void APWCapturePoint::Use(EPWFaction Faction, const FString& PlayerName)
 void APWCapturePoint::HandOver()
 {
 	UE_LOG(LogWorldside, Display, TEXT("POINT TAKEN: %s now belongs to %s"), *DisplayName, PWFaction::Name(State.Holder));
-	Energy->HandOver();
 	HackedDoors = 0;
 	UpdateLook();
 	ForceNetUpdate();
@@ -481,8 +467,39 @@ void APWCapturePoint::ResetToStart()
 	ForceNetUpdate();
 }
 
+void APWCapturePoint::PaintBuilding()
+{
+	constexpr int32 Paints = static_cast<int32>(EPWPaint::Count);
+	static const FLinearColor Clean[Paints] = {
+		FLinearColor(0.2f, 0.22f, 0.24f),  // Wall
+		FLinearColor(0.34f, 0.35f, 0.35f), // Partition
+		FLinearColor(0.15f, 0.15f, 0.16f), // Floor
+		FLinearColor(0.5f, 0.3f, 0.08f),   // Trim
+		FLinearColor(0.18f, 0.24f, 0.14f), // Cover
+	};
+	// The Brood doesn't rebuild what it takes. It grows over the walls, floors and ceilings.
+	static const FLinearColor Infested[Paints] = {
+		FLinearColor(0.13f, 0.07f, 0.12f),
+		FLinearColor(0.24f, 0.13f, 0.17f),
+		FLinearColor(0.1f, 0.05f, 0.08f),
+		FLinearColor(0.38f, 0.2f, 0.06f),
+		FLinearColor(0.2f, 0.11f, 0.08f),
+	};
+	const FLinearColor* Colors = State.Holder == EPWFaction::Brood ? Infested : Clean;
+	for (int32 Paint = 0; Paint < Groups.Num(); ++Paint)
+	{
+		PWBlocks::Paint(Groups[Paint], Colors[Paint]);
+	}
+	PWBlocks::Paint(Paving, Colors[static_cast<int32>(EPWPaint::Floor)]);
+}
+
 void APWCapturePoint::UpdateLook()
 {
+	if (!PaintedFor.IsSet() || PaintedFor.GetValue() != State.Holder)
+	{
+		PaintedFor = State.Holder;
+		PaintBuilding();
+	}
 	PWBlocks::Paint(Flag, PWFaction::Color(State.Holder));
 	PWBlocks::Paint(Console, PWFaction::Color(State.Holder));
 	SpawnTubes->SetVisibility(State.Holder == EPWFaction::Compact);

@@ -14,7 +14,7 @@ siege beasts and Wyrms. Bots fill both sides, and use vehicles too. Friendly fir
 | R | Reload (the Brood has no reload: its spines grow back) |
 | E (hold) | Hack or root into a base's console, or hack a locked door |
 | E (press) | Get into a vehicle, or out of it |
-| Left mouse button (supply truck) | Start or stop unloading energy |
+| Left mouse button (supply truck) | Deploy or pack up, to fill up at home or unload at a base |
 | F | Change seat in a vehicle |
 | T | Switch sides |
 | Left Shift | Sprint (forwards only) |
@@ -79,6 +79,8 @@ room that looks at it. The control room is at the top, and the holder's soldiers
   the basement. Those keep working until the attackers' hack is complete.
 - Without power, the shields drop. The doors stay locked.
 
+A building keeps its layout when it is taken, but its look changes: the Brood infests it.
+
 Their shapes are in `PWLayout.cpp`. Bots find their way with `PWRoutes`, which works out every path from the same shapes.
 
 ## Vehicles
@@ -104,15 +106,19 @@ The numbers are in `PWVehicles.cpp`, and the pads are in `PWBattlefield.cpp`.
 
 ## Base energy
 
-Every main base holds up to 1000 energy. Towers need none. The blue strip under its name at the top of the screen shows how much is left.
+Every main base holds up to 1000 energy. Towers need none. The strip under its name at the top of the screen shows how much is left. It
+turns from green to yellow to red.
 
 - A soldier who appears at a base costs it 5, and a vehicle 50. Enemy cannons, bile, rockets and acid that hit it cost some too: a tank
   shell costs about 10. Rifles and machine guns cost nothing.
 - At zero the power fails: shields drop, soldiers wait 15 seconds to respawn there instead of 5, and its pad makes no vehicles.
   All of it works again once the base has 100. Only losing the base stops respawning there.
-- A base that changes hands keeps what it had, and has at least 250.
-- Bring more with a Supply Truck (Compact) or a Bearer (Brood). Drive into one of your bases, stop, and press the left mouse button.
-  A full load is 500 and takes 20 seconds, and you can get out meanwhile. Drive home to fill up again.
+- A base that changes hands keeps what it had.
+- Bring more with a Supply Truck (Compact) or a Bearer (Brood). It starts empty. Stop in your home and press the left mouse button to
+  fill up, which takes 30 seconds. Then do the same in one of your bases to unload. You can get out meanwhile.
+- A full load is 1500, enough for one and a half bases, and unloads at 50 a second. A loaded truck that is destroyed blows up hard.
+
+This follows the silos and ANTs of Planetside 1, except that heavy fire drains a base, and that an empty base stays yours.
 
 The numbers are in `PWEnergyRules.h` and `PWSupplyVehicle.h`.
 

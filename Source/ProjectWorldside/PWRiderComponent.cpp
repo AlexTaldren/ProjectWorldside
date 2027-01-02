@@ -392,7 +392,7 @@ void UPWRiderComponent::UpdateGun()
 		const APWSupplyVehicle* Supply = Cast<APWSupplyVehicle>(Vehicle);
 		if (Supply && bPressed)
 		{
-			ServerSetUnloading(!Supply->IsUnloading());
+			ServerSetDeployed(!Supply->IsDeployed());
 		}
 		return;
 	}
@@ -462,12 +462,12 @@ void UPWRiderComponent::ClientConfirmHit_Implementation(bool bKilled)
 	}
 }
 
-void UPWRiderComponent::ServerSetUnloading_Implementation(bool bUnload)
+void UPWRiderComponent::ServerSetDeployed_Implementation(bool bDeploy)
 {
 	APWSupplyVehicle* Supply = Cast<APWSupplyVehicle>(Ride.Vehicle);
 	if (Supply && Ride.Seat == 0)
 	{
-		Supply->SetUnloading(bUnload);
+		Supply->SetDeployed(bDeploy);
 	}
 }
 

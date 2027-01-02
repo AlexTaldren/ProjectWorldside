@@ -126,6 +126,9 @@ private:
 	/** Applies everything that can change to what is seen and what is solid. */
 	void UpdateLook();
 
+	/** The layout stays when a place is taken, but the building gets the look of whoever holds it. */
+	void PaintBuilding();
+
 	void AddLamps();
 
 	UFUNCTION()
@@ -169,6 +172,9 @@ private:
 	/** Server only: when each hacked door locks itself again. */
 	TArray<float> HackedSecondsLeft;
 	float SecondsToGates = 0.0f;
+
+	/** Whose look the building has now. */
+	TOptional<EPWFaction> PaintedFor;
 
 	UPROPERTY(VisibleAnywhere, Category = "Worldside")
 	TObjectPtr<UPWBaseEnergyComponent> Energy;

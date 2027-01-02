@@ -281,7 +281,7 @@ APWSupplyTruck::APWSupplyTruck()
 			AddBlock(FName(TEXT("Wheel"), ++Number), FVector(Along, Side * 130.0, -115), FVector(0.9, 0.4, 0.9), Dark);
 		}
 	}
-	SetUnloadingPart(AddBlock(TEXT("Mast"), FVector(-60, 0, 260), FVector(0.4, 0.4, 3.6), EnergyBlue));
+	SetDeployedPart(AddBlock(TEXT("Mast"), FVector(-60, 0, 260), FVector(0.4, 0.4, 3.6), EnergyBlue));
 
 	FPWGunRules Seat;
 	Seat.Name = TEXT("Energy");
@@ -315,7 +315,7 @@ APWBearer::APWBearer()
 			AddBlock(FName(TEXT("Leg"), ++Number), FVector(Along, Side * 135.0, -110), FVector(0.45, 0.45, 1.2), Chitin);
 		}
 	}
-	SetUnloadingPart(AddBlock(TEXT("Stalk"), FVector(-30, 0, 270), FVector(0.5, 0.5, 3.2), EnergyBlue));
+	SetDeployedPart(AddBlock(TEXT("Stalk"), FVector(-30, 0, 270), FVector(0.5, 0.5, 3.2), EnergyBlue));
 
 	FPWGunRules Seat;
 	Seat.Name = TEXT("Energy");

@@ -1,18 +1,22 @@
 #include "PWSupplyVehicle.h"
+#include "CollisionQueryParams.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
 #include "PWBaseEnergyComponent.h"
 #include "PWBattlefield.h"
 #include "PWCapturePoint.h"
+#include "PWCharacter.h"
+#include "PWVehicleMath.h"
 #include "ProjectWorldside.h"
 
 void APWSupplyVehicle::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(APWSupplyVehicle, Cargo);
-	DOREPLIFETIME(APWSupplyVehicle, bUnloading);
+	DOREPLIFETIME(APWSupplyVehicle, bDeployed);
 }
 
 APWCapturePoint* APWSupplyVehicle::FindBase() const
@@ -33,31 +37,40 @@ bool APWSupplyVehicle::CanUnload() const
 	return Base && Base->GetEnergy()->GetMissing() > 0.0f;
 }
 
-void APWSupplyVehicle::SetUnloading(bool bUnload)
+bool APWSupplyVehicle::CanLoad() const
+{
+	return Cargo < MaxCargo && IsAlive() && APWBattlefield::GetHomeAt(GetActorLocation()) == GetFaction();
+}
+
+void APWSupplyVehicle::SetDeployed(bool bDeploy)
 {
 	constexpr double SlowEnough = 200.0;
-	if (!HasAuthority() || bUnload == bUnloading)
+	if (!HasAuthority() || bDeploy == bDeployed)
 	{
 		return;
 	}
-	if (!bUnload)
+	if (!bDeploy)
 	{
-		StopUnloading();
+		PackUp();
 	}
-	else if (CanUnload() && GetVelocity().SizeSquared2D() < SlowEnough * SlowEnough)
+	else if ((CanUnload() || CanLoad()) && GetVelocity().SizeSquared2D() < SlowEnough * SlowEnough)
 	{
-		bUnloading = true;
+		bDeployed = true;
 		Unloaded = 0.0f;
-		UnloadedInto = FindBase()->GetDisplayName();
+		const APWCapturePoint* Base = FindBase();
+		UnloadedInto = Base ? Base->GetDisplayName() : FString();
 		ForceNetUpdate();
 	}
 }
 
-void APWSupplyVehicle::StopUnloading()
+void APWSupplyVehicle::PackUp()
 {
-	bUnloading = false;
-	UE_LOG(LogWorldside, Display, TEXT("BASE SUPPLIED: a %s of %s brought %.0f energy to %s"),
-		*GetDisplayName(), PWFaction::Name(GetFaction()), Unloaded, *UnloadedInto);
+	bDeployed = false;
+	if (Unloaded > 0.0f)
+	{
+		UE_LOG(LogWorldside, Display, TEXT("BASE SUPPLIED: a %s of %s brought %.0f energy to %s"),
+			*GetDisplayName(), PWFaction::Name(GetFaction()), Unloaded, *UnloadedInto);
+	}
 	ForceNetUpdate();
 }
 
@@ -67,11 +80,15 @@ void APWSupplyVehicle::Tick(float DeltaSeconds)
 
 	if (HasAuthority())
 	{
-		if (bUnloading && !CanUnload())
+		if (bDeployed && !CanUnload() && !CanLoad())
 		{
-			StopUnloading();
+			PackUp();
 		}
-		if (bUnloading)
+		if (bDeployed && CanLoad())
+		{
+			Cargo = FMath::Min(MaxCargo, Cargo + LoadPerSecond * DeltaSeconds);
+		}
+		else if (bDeployed)
 		{
 			UPWBaseEnergyComponent& Energy = *FindBase()->GetEnergy();
 			const float Amount = FMath::Min3(UnloadPerSecond * DeltaSeconds, Cargo, Energy.GetMissing());
@@ -79,13 +96,43 @@ void APWSupplyVehicle::Tick(float DeltaSeconds)
 			Cargo -= Amount;
 			Unloaded += Amount;
 		}
-		else if (IsAlive() && APWBattlefield::GetHomeAt(GetActorLocation()) == GetFaction())
+	}
+	if (DeployedPart && DeployedPart->GetVisibleFlag() != bDeployed)
+	{
+		DeployedPart->SetVisibility(bDeployed);
+	}
+}
+
+void APWSupplyVehicle::BlowUp(AController* Shooter)
+{
+	const float Share = Cargo / MaxCargo;
+	Cargo = 0.0f;
+	bDeployed = false;
+	if (Share <= 0.0f)
+	{
+		return;
+	}
+	const FVector Middle = GetHullCenter();
+	const auto GetDamage = [&](double Distance)
+	{
+		return BlastDamage * Share * static_cast<float>(PWVehicleMath::SplashShare(Distance, BlastRadius));
+	};
+	for (TActorIterator<APWCharacter> It(GetWorld()); It; ++It)
+	{
+		const float Damage = GetDamage(FVector::Dist(Middle, It->GetActorLocation()));
+		FHitResult Wall;
+		const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWSupplyBlast), false, this);
+		if (Damage > 0.0f && It->IsAlive() && !It->IsRiding() && !GetWorld()->LineTraceSingleByChannel(Wall, Middle, It->GetActorLocation(), ECC_Visibility, Params))
 		{
-			Cargo = FMath::Min(MaxCargo, Cargo + LoadPerSecond * DeltaSeconds);
+			It->TakeShot(Damage, Shooter);
 		}
 	}
-	if (UnloadingPart && UnloadingPart->GetVisibleFlag() != bUnloading)
+	for (TActorIterator<APWVehicle> It(GetWorld()); It; ++It)
 	{
-		UnloadingPart->SetVisibility(bUnloading);
+		const float Damage = GetDamage(It->DistanceToHull(Middle));
+		if (*It != this && Damage > 0.0f && It->IsAlive())
+		{
+			It->TakeShot(Damage, Shooter);
+		}
 	}
 }

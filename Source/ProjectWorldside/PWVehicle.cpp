@@ -289,6 +289,7 @@ bool APWVehicle::TakeShot(float Damage, AController* Shooter)
 		}
 	}
 	SetLifeSpan(WreckSeconds);
+	BlowUp(Shooter);
 	return true;
 }
 
