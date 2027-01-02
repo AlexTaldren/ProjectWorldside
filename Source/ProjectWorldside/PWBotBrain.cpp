@@ -84,7 +84,7 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 	const AActor* Enemy = IsTargetAlive(Target.Get()) ? Target.Get() : nullptr;
 	const APWCapturePoint* Base = Goal.Get();
 	const FPWUseTarget Usable = Soldier.GetUse()->FindTarget();
-	const bool bAtConsole = Base && Usable.Point == Base && Usable.Door == INDEX_NONE && Base->CanUse(Soldier.GetFaction());
+	const bool bAtConsole = Base && Usable.Point == Base && Usable.Door == INDEX_NONE && HasWorkAt(*Base, Soldier.GetFaction());
 	const bool bAtDoor = !bAtConsole && IsAtLockedDoor(Soldier);
 	// Get in with a fresh press of the key, as a person would. At a console, holding it does something else.
 	APWVehicle* Vehicle = Ride.Get();
@@ -111,7 +111,7 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 	}
 	const FVector Feet = GetFeet(Soldier);
 	FVector Destination = Feet;
-	const bool bToConsole = Base && Base->CanUse(Soldier.GetFaction());
+	const bool bToConsole = Base && HasWorkAt(*Base, Soldier.GetFaction());
 	if (Base && !bAtConsole)
 	{
 		// Go to the console if there is something to do there. Otherwise guard it.
@@ -147,7 +147,7 @@ void FPWBotBrain::ChooseGoal(const APWCharacter& Soldier)
 	// Keep a goal for a while. Pick another when the time is up, or when this base is safe and there is nothing left to do.
 	const EPWFaction Faction = Soldier.GetFaction();
 	const APWCapturePoint* Current = Goal.Get();
-	const bool bNothingToDo = Current && Current->GetState().Holder == Faction && Current->GetState().Attacker == EPWFaction::None;
+	const bool bNothingToDo = Current && !HasWorkAt(*Current, Faction) && Current->GetState().Holder == Faction && Current->GetState().Attacker == EPWFaction::None;
 	if (Current && !bNothingToDo && SecondsToNewGoal > 0.0f)
 	{
 		return;
@@ -158,10 +158,18 @@ void FPWBotBrain::ChooseGoal(const APWCharacter& Soldier)
 	for (TActorIterator<APWCapturePoint> It(Soldier.GetWorld()); It; ++It)
 	{
 		const bool bOwnAttack = It->GetState().Attacker == Faction;
-		if (It->IsGoalFor(Faction) || bOwnAttack)
+		if (It->IsGoalFor(Faction) || bOwnAttack || HasWorkAt(**It, Faction))
 		{
 			// The closest base usually wins. The random part spreads the bots out, but an attack needs them to stay together.
-			const double Score = FVector::Dist2D(It->GetActorLocation(), Soldier.GetActorLocation()) * FMath::FRandRange(0.5, 1.5) * (bOwnAttack || *It == Current ? 0.5 : 1.0);
+			double Share = bOwnAttack || *It == Current ? 0.5 : 1.0;
+			if (It->IsMainBase() && It->GetState().Holder != Faction)
+			{
+				// Main bases win the war, and one soldier can't take one. So go where others of this side wait inside for help.
+				const int32 Friends = It->CountInside(Faction);
+				const bool bNeedsHelp = (Friends > 0 || bOwnAttack) && Friends <= It->GetAttackersNeeded();
+				Share *= bNeedsHelp ? 0.3 : 0.6;
+			}
+			const double Score = FVector::Dist2D(It->GetActorLocation(), Soldier.GetActorLocation()) * FMath::FRandRange(0.5, 1.5) * Share;
 			if (Score < BestScore)
 			{
 				BestScore = Score;
@@ -187,6 +195,11 @@ void FPWBotBrain::ChooseGoal(const APWCharacter& Soldier)
 			GuardPlace = Node.Place;
 		}
 	}
+}
+
+bool FPWBotBrain::HasWorkAt(const APWCapturePoint& Base, EPWFaction Faction)
+{
+	return Base.CanUse(Faction) || (APWCapturePoint::DoBotsRebuild() && Base.CanRebuild(Faction));
 }
 
 FVector FPWBotBrain::GetFeet(const APWCharacter& Soldier)

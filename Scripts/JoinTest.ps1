@@ -8,7 +8,9 @@
 #   -Supply     like -Capture, but the bots drive supply trucks, and the test needs one to bring energy to a base
 #   -Energy 200 what each base starts with, out of 1000, to test what happens when it runs out
 #   -HackSeconds 30  how long a main base hack takes, instead of 15 minutes
-#   -RebuildSeconds 20  hives that the Compact takes are razed and rebuilt at once, in this time
+#   -Rebuild    the bots raze the hives that the Compact takes, which otherwise only people do
+#   -RebuildSeconds 20  how long that takes, instead of 5 minutes for a hive and 90 seconds for a spire
+#   -CompactHolds 6  a base, by its number on the map, that the Compact has from the start. 6 is East Gate, a hive
 #   -Lag 100    delays everything the bots send by 100 ms, to test the server's lag correction
 param(
     [int]$Bots = 2,
@@ -20,7 +22,9 @@ param(
     [switch]$Supply,
     [int]$Energy = -1,
     [int]$HackSeconds = 0,
+    [switch]$Rebuild,
     [int]$RebuildSeconds = 0,
+    [int]$CompactHolds = -1,
     [int]$Lag = 0,
     [int]$Port = 7777,
     [int]$TimeoutSeconds = 300,
@@ -41,6 +45,7 @@ if ($Fight) { $botOptions += ' -PWBotFight' }
 if ($Vehicles) { $botOptions += ' -PWBotVehicles -LogCmds="LogWorldside Verbose"' }
 elseif ($Supply) { $botOptions += ' -PWBotSupply -LogCmds="LogWorldside Verbose"' }
 elseif ($Capture) { $botOptions += ' -PWBotCapture' }
+if ($Rebuild) { $botOptions += ' -PWBotsRebuild' }
 if ($Lag -gt 0) { $botOptions += " -PktLag=$Lag" }
 
 $engine = Find-Engine $EnginePath
@@ -71,6 +76,8 @@ try {
     if ($Brood) { $serverOptions += ' -PWArenaBrood' }
     if ($HackSeconds -gt 0) { $serverOptions += " -PWHackSeconds=$HackSeconds" }
     if ($RebuildSeconds -gt 0) { $serverOptions += " -PWRebuildSeconds=$RebuildSeconds" }
+    if ($Rebuild) { $serverOptions += ' -PWBotsRebuild' }
+    if ($CompactHolds -ge 0) { $serverOptions += " -PWCompactHolds=$CompactHolds" }
     if ($Energy -ge 0) { $serverOptions += " -PWEnergy=$Energy" }
     if ($Fight) { $serverOptions += ' -LogCmds="LogWorldside Verbose"' }
     $server = Start-Unreal 'Server.log' $serverOptions

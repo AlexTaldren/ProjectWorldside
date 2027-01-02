@@ -193,6 +193,11 @@ void APWGameMode::RestartPlayerAtPlayerStart(AController* NewPlayer, AActor* Sta
 	const bool bHadBody = NewPlayer && NewPlayer->GetPawn();
 	Super::RestartPlayerAtPlayerStart(NewPlayer, StartSpot);
 	const APWSpawnSpot* Spot = Cast<APWSpawnSpot>(StartSpot);
+	if (APWPlayerState* State = NewPlayer ? NewPlayer->GetPlayerState<APWPlayerState>() : nullptr)
+	{
+		State->LastSpawnTime = GetWorld()->GetTimeSeconds();
+		State->LastSpawnBase = Spot && Spot->Point ? Spot->Point->GetIndex() : INDEX_NONE;
+	}
 	if (Spot && Spot->Point && !bHadBody && NewPlayer && NewPlayer->GetPawn())
 	{
 		Spot->Point->GetEnergy()->Spend(FPWEnergyState::SoldierCost);
@@ -206,6 +211,7 @@ AActor* APWGameMode::ChooseBattleStart(AController* Player)
 	constexpr double TooClose = 700.0; // An enemy in the same room.
 	constexpr double SameFloor = 200.0;
 	constexpr double HomePenalty = 100000.0;
+	constexpr double SiegePenalty = 200000.0;
 	UWorld* World = GetWorld();
 	const APWPlayerState* State = Player ? Player->GetPlayerState<APWPlayerState>() : nullptr;
 	const EPWFaction Faction = State ? State->GetFaction() : EPWFaction::None;
@@ -222,7 +228,7 @@ AActor* APWGameMode::ChooseBattleStart(AController* Player)
 			{
 				continue;
 			}
-			Score += FVector::Dist2D(Location, From);
+			Score += FVector::Dist2D(Location, From) + (State && State->BesiegedBase == Point->GetIndex() ? SiegePenalty : 0.0);
 		}
 		else if (Spot->HomeOf == Faction || Faction == EPWFaction::None) // No side yet: Unreal asks once before the login is done.
 		{
@@ -311,6 +317,10 @@ void APWGameMode::SoldierKilled(APWCharacter& Victim, AController* Killer)
 	{
 		VictimState->LastDeathLocation = Victim.GetActorLocation();
 		VictimState->LastDeathTime = GetWorld()->GetTimeSeconds();
+		// A bot that dies as soon as it appears comes back somewhere else once. People may want to go on defending.
+		constexpr double ShortLife = 15.0;
+		const bool bShortLife = VictimState->LastDeathTime - VictimState->LastSpawnTime < ShortLife;
+		VictimState->BesiegedBase = VictimState->IsABot() && bShortLife ? VictimState->LastSpawnBase : INDEX_NONE;
 	}
 	if (VictimController)
 	{

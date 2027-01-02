@@ -154,6 +154,11 @@ void APWCapturePoint::SetUp(int32 InIndex, const FString& InName, EPWFaction InS
 	Index = InIndex;
 	DisplayName = InName;
 	StartHolder = InStartHolder;
+	int32 Given = INDEX_NONE;
+	if (FParse::Value(FCommandLine::Get(), TEXT("PWCompactHolds="), Given) && Given == Index)
+	{
+		StartHolder = EPWFaction::Compact; // For tests of a captured hive.
+	}
 	HomeOf = InHomeOf;
 	LinkMask = 0;
 	for (const int32 Link : Links)
@@ -201,9 +206,9 @@ void APWCapturePoint::AddLamps()
 		// Fades evenly instead of with the square of the distance. That way the ceiling right above isn't burnt out, and the corners aren't black.
 		Lamp->SetUseInverseSquaredFalloff(false);
 		Lamp->SetLightFalloffExponent(2.0f);
-		Lamp->SetIntensity(2.5f);
+		Lamp->SetIntensity(Layout->bHive ? 1.8f : 2.5f);
 		Lamp->SetAttenuationRadius(1100.0f);
-		Lamp->SetLightColor(FLinearColor(1.0f, 0.9f, 0.75f));
+		Lamp->SetLightColor(Layout->bHive ? FLinearColor(1.0f, 0.5f, 0.35f) : FLinearColor(1.0f, 0.9f, 0.75f));
 		Lamp->MaxDrawDistance = 9000.0f;
 		Lamp->MaxDistanceFadeRange = 1000.0f;
 		Lamp->RegisterComponent();
@@ -261,6 +266,19 @@ bool APWCapturePoint::IsDamagedHive() const
 	return Layout->bHive && State.Holder != EPWFaction::None && State.Holder != EPWFaction::Brood;
 }
 
+float APWCapturePoint::GetRebuildSeconds() const
+{
+	float Seconds = bMainBase ? 300.0f : 90.0f;
+	FParse::Value(FCommandLine::Get(), TEXT("PWRebuildSeconds="), Seconds); // For tests.
+	return Seconds;
+}
+
+bool APWCapturePoint::DoBotsRebuild()
+{
+	static const bool bTest = FParse::Param(FCommandLine::Get(), TEXT("PWBotsRebuild"));
+	return bTest;
+}
+
 bool APWCapturePoint::IsRebuildHeldUp() const
 {
 	return State.Attacker != EPWFaction::None || !Energy->IsPowered();
@@ -270,7 +288,6 @@ void APWCapturePoint::TakeOver(const APWCapturePoint& Old)
 {
 	State.Reset(Old.State.Holder);
 	Energy->Spend(Old.Energy->GetMissing() - Energy->GetMissing());
-	UE_LOG(LogWorldside, Display, TEXT("BASE REBUILT: %s for %s"), *DisplayName, PWFaction::Name(State.Holder));
 	UpdateLook();
 	ForceNetUpdate();
 }
@@ -299,6 +316,7 @@ void APWCapturePoint::WorkOnRebuild(float DeltaSeconds)
 	if (RebuildLeft <= 0.0f)
 	{
 		RebuildLeft = 0.0f;
+		UE_LOG(LogWorldside, Display, TEXT("BASE REBUILT: %s for %s, with %.0f energy missing"), *DisplayName, PWFaction::Name(State.Holder), Energy->GetMissing());
 		APWBattlefield::Rebuild(*this, false); // This actor is destroyed now.
 	}
 }
@@ -532,12 +550,6 @@ void APWCapturePoint::HandOver()
 	UE_LOG(LogWorldside, Display, TEXT("POINT TAKEN: %s now belongs to %s"), *DisplayName, PWFaction::Name(State.Holder));
 	HackedDoors = 0;
 	RebuildLeft = 0.0f;
-	// For tests, where nobody is there to decide it.
-	float TestSeconds = 0.0f;
-	if (IsDamagedHive() && FParse::Value(FCommandLine::Get(), TEXT("PWRebuildSeconds="), TestSeconds))
-	{
-		RebuildLeft = TestSeconds;
-	}
 	UpdateLook();
 	ForceNetUpdate();
 	if (APWGameMode* GameMode = GetWorld()->GetAuthGameMode<APWGameMode>())

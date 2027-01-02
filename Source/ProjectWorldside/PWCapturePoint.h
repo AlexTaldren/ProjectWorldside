@@ -83,14 +83,16 @@ public:
 	bool IsDamagedHive() const;
 	bool IsRebuilding() const { return RebuildLeft > 0.0f; }
 	float GetRebuildLeft() const { return RebuildLeft; }
-	float GetRebuildSeconds() const { return bMainBase ? 300.0f : 90.0f; }
+	float GetRebuildSeconds() const;
 	float GetRebuildCost() const { return bMainBase ? GetRebuildSeconds() * EnergyForRebuilding : 0.0f; }
 
 	/** An attack, or an outage, makes the work stand still. */
 	bool IsRebuildHeldUp() const;
 
-	/** Whether holding the use key at the console would start it. Only people decide that, not bots. */
+	/** Whether holding the use key at the console would start it. Only people decide that. Bots do it only in tests. */
 	bool CanRebuild(EPWFaction Faction) const { return Faction == State.Holder && IsDamagedHive() && !IsRebuilding() && State.Attacker == EPWFaction::None; }
+
+	static bool DoBotsRebuild();
 
 	/** Server only. This is the new building in the place of the old one. */
 	void TakeOver(const APWCapturePoint& Old);
