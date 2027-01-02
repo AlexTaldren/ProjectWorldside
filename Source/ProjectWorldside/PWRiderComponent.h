@@ -137,7 +137,7 @@ private:
 
 	/** The driver of a supply vehicle has pressed the fire button. */
 	UFUNCTION(Server, Reliable)
-	void ServerSetUnloading(bool bUnload);
+	void ServerSetDeployed(bool bDeploy);
 
 	/** The server refused a shot, so the gunner's ammo count is corrected. */
 	UFUNCTION(Client, Reliable)

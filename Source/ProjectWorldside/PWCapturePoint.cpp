@@ -150,7 +150,6 @@ void APWCapturePoint::Tick(float DeltaSeconds)
 		if (bTaken)
 		{
 			UE_LOG(LogWorldside, Display, TEXT("POINT TAKEN: %s now belongs to %s"), *DisplayName, PWFaction::Name(State.Holder));
-			Energy->HandOver();
 			UpdateLook();
 			ForceNetUpdate();
 			if (APWGameMode* GameMode = GetWorld()->GetAuthGameMode<APWGameMode>())

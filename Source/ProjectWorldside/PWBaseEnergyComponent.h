@@ -47,9 +47,6 @@ public:
 	/** A shot from a vehicle of this side hit the base. The holder's own shots don't count. */
 	void TakeHeavyShot(float VehicleDamage, EPWFaction ShooterFaction);
 
-	/** The base has changed hands. */
-	void HandOver();
-
 	/** Back to how the war began. */
 	void ResetToStart();
 

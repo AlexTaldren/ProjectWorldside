@@ -70,11 +70,6 @@ void UPWBaseEnergyComponent::TakeHeavyShot(float VehicleDamage, EPWFaction Shoot
 	}
 }
 
-void UPWBaseEnergyComponent::HandOver()
-{
-	Change(FMath::Max(State.Energy, FPWEnergyState::Reserve));
-}
-
 void UPWBaseEnergyComponent::ResetToStart()
 {
 	// Tests can start with less, so that they don't have to wait for it to run down.
