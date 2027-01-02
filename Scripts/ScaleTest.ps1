@@ -2,7 +2,7 @@
 #
 # By default it starts one server, fills it with bots in stages, and gives every bot a pretend connection that the server
 # has to keep up to date. That covers what the server does for its players, except reading what they send.
-#   -Stages 64,128    how many soldiers to try, both sides together
+#   -StageList '64,128'    how many soldiers to try, both sides together
 #   -Viewers 0        how many pretend connections: -1 is one for each soldier
 #   -Clients 8        also joins with this many real games without windows, which shows the cost of reading what players send
 #   -Trace            records where the time goes, for Unreal Insights. It slows everything down, so don't compare its times
@@ -10,7 +10,7 @@
 #   -Photos           with -Draw: also takes screenshots, which spoils the times
 #   -ServerOptions    extra options for the server, such as '-UseIrisReplication=1'
 param(
-    [int[]]$Stages = @(32, 64, 128, 200, 300, 400, 500),
+    [string]$StageList = '32,64,128,200,300,400,500',
     [int]$Viewers = -1,
     [int]$Clients = 0,
     [int]$Settle = 40,
@@ -28,6 +28,7 @@ param(
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
 
+$Stages = @($StageList -split '[ ,]+' | ForEach-Object { [int]$_ })
 $engine = Find-Engine $EnginePath
 $binaries = Join-Path $engine 'Engine/Binaries/Win64'
 $logs = Join-Path $ProjectRoot "Saved/ScaleTest/$Name"
