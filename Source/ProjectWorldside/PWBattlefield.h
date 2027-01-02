@@ -5,17 +5,37 @@
 #include "PWFaction.h"
 #include "PWBattlefield.generated.h"
 
+class FPWRouteMap;
+struct FPWBox;
+struct FPWSite;
 class UStaticMeshComponent;
 
+/** One main base or tower on the map. Its number in the list is also the number of its APWCapturePoint. */
+struct FPWPlannedBase
+{
+	const TCHAR* Name = TEXT("");
+	bool bMain = false;
+	FVector Place = FVector::ZeroVector;
+
+	/** Turned half way round. */
+	bool bTurned = false;
+
+	/** Who holds it when the war begins, and whose home is next to it. */
+	EPWFaction Side = EPWFaction::None;
+
+	TArray<int32> Links;
+};
+
 /**
- * The first battle map: 400 by 250 metres of blocky ground with five linked bases between two homes. It is built
- * in code so that the capture fight can be played before there is a map made in the editor.
+ * The battle map: 700 by 360 metres of blocky ground between two homes, with three main bases and four outpost towers. A main base can
+ * only be attacked from a tower next to it, so the towers are fought over first. It is built in code, so that it can be played before
+ * there is a map made in the editor.
  *
- *                   North Ridge
- *                 /      |      \
- *   Compact - West Gate - Crossing - East Gate - Brood
- *                 \      |      /
- *                   South Works
+ *                 Ridge Tower ------ Quarry Tower
+ *                /           \      /            \
+ *   Compact - West Gate      Crossing       East Gate - Brood
+ *                \           /      \            /
+ *                 Mill Tower ------- Works Tower
  */
 UCLASS()
 class APWBattlefield : public AActor
@@ -39,26 +59,34 @@ public:
 	/** The closest place inside the edges of the map and under the ceiling for flyers. Margin is the distance from the edge walls. */
 	static FVector KeepInside(const FVector& Location, double Margin);
 
-	/** Where to head first on the way to a place: through the best gate, if a home wall lies between. For bots. */
-	static FVector FindWay(const FVector& From, const FVector& To);
+	static const TArray<FPWPlannedBase>& GetPlan();
+
+	/** How to walk or drive from anywhere to anywhere. For bots. */
+	static const FPWRouteMap& GetRoutes();
+
+	static TArray<FPWSite> GetSites();
 
 private:
+	/** The walls in front of both homes, each with three gates between its pieces. */
+	static TArray<FPWBox> GetHomeWalls();
+
 	/** Server only. Two ground vehicles, two flyers and two supply vehicles for each side, in its home. */
 	void SpawnVehiclePads();
 
-	static constexpr double HalfLength = 20000.0;
-	static constexpr double HalfWidth = 12500.0;
+	static constexpr double HalfLength = 35000.0;
+	static constexpr double HalfWidth = 18000.0;
 	static constexpr double Ceiling = 7000.0;
 
 	/** Each home is the strip beyond this distance from the middle. */
-	static constexpr double HomeLine = 16000.0;
+	static constexpr double HomeLine = 31000.0;
 
+	/** In pieces, because basements are holes in it. */
 	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> Ground;
+	TArray<TObjectPtr<UStaticMeshComponent>> Ground;
 
 	/** Only to look at: the land beyond the edges, which flyers can see. */
 	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> FarGround;
+	TArray<TObjectPtr<UStaticMeshComponent>> FarGround;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Edges;

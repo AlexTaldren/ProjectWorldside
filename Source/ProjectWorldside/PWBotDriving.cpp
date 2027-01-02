@@ -10,6 +10,7 @@
 #include "PWCapturePoint.h"
 #include "PWCharacter.h"
 #include "PWGameState.h"
+#include "PWLayout.h"
 #include "PWRiderComponent.h"
 #include "PWSupplyVehicle.h"
 #include "PWUseComponent.h"
@@ -19,10 +20,10 @@
 
 APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 {
-	constexpr double WalkToEmpty = 9000.0;
+	constexpr double WalkToEmpty = 16000.0; // From a gate to the pads in the home behind it.
 	constexpr double WalkToCrewed = 2500.0;
 	constexpr double SlowEnough = 300.0;
-	// Soldiers start at a gate base, a little further than that from the supply vehicles. For a test, walk all the way.
+	// A test of supplies needs the bots to walk there from anywhere.
 	const double WalkToFree = bLovesSupplies ? TNumericLimits<double>::Max() : WalkToEmpty;
 	APWVehicle* Best = nullptr;
 	double BestDistance = TNumericLimits<double>::Max();
@@ -81,9 +82,15 @@ void FPWBotBrain::TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, floa
 	constexpr float TestRide = 30.0f;
 	SecondsRiding += DeltaSeconds;
 	const bool bEndTest = bLovesVehicles && SecondsRiding > TestRide && !Vehicle.Flies();
+	// A vehicle can't take a base. Fire at it for a while, then walk in.
+	constexpr float Siege = 45.0f;
+	constexpr float InfantryTime = 90.0f;
+	const bool bWaiting = Rider.GetSeat() == 0 && !Vehicle.Flies() && !Enemy && Vehicle.GetVelocity().SizeSquared2D() < 100.0 * 100.0;
+	SecondsParked = bWaiting ? SecondsParked + DeltaSeconds : 0.0f;
+	const bool bWalkIn = SecondsParked > Siege;
 	// Each try is a fresh press of the key.
-	Soldier.GetUse()->SetHeld((bEndTest || SecondsAlone > 20.0f) && !Soldier.GetUse()->IsHeld());
-	SecondsOnFoot = 10.0f;
+	Soldier.GetUse()->SetHeld((bEndTest || bWalkIn || SecondsAlone > 20.0f) && !Soldier.GetUse()->IsHeld());
+	SecondsOnFoot = bWalkIn ? InfantryTime : 10.0f;
 	if (SecondsAlone > 15.0f && SecondsAlone - DeltaSeconds <= 15.0f)
 	{
 		Rider.SwapSeat();
@@ -92,18 +99,31 @@ void FPWBotBrain::TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, floa
 	if (Rider.GetSeat() == 0)
 	{
 		const APWCapturePoint* Base = Goal.Get();
-		const FVector Destination = Base ? Base->GetActorLocation() : Vehicle.GetActorLocation();
+		FVector Destination = Base ? Base->GetActorLocation() : Vehicle.GetActorLocation();
 		if (Vehicle.Flies())
 		{
 			Fly(Soldier, Vehicle, Destination, Enemy, DeltaSeconds);
 		}
 		else
 		{
-			constexpr double OutsideTheWalls = 2600.0; // Support the base from there.
-			DriveOnGround(Soldier, Vehicle, Destination, OutsideTheWalls, DeltaSeconds);
+			constexpr double CloseEnough = 800.0;
+			if (Base)
+			{
+				Destination = FindFiringPlace(*Base, Vehicle.GetActorLocation());
+			}
+			DriveOnGround(Soldier, Vehicle, Destination, CloseEnough, DeltaSeconds);
 		}
 	}
 	FireGun(Soldier, Vehicle, Enemy, DeltaSeconds);
+}
+
+FVector FPWBotBrain::FindFiringPlace(const APWCapturePoint& Base, const FVector& From)
+{
+	// Outside the walls, in front of the closest vehicle entrance or beside the tower.
+	constexpr double FromTheWall = 2500.0;
+	const double Away = Base.GetLayout().HalfSize + FromTheWall;
+	const FVector Middle = Base.GetActorLocation();
+	return Middle + FVector(From.X < Middle.X ? -Away : Away, 0.0, 0.0);
 }
 
 APWCapturePoint* FPWBotBrain::FindHungryBase(const APWCharacter& Soldier, float BelowShare)
@@ -213,7 +233,8 @@ void FPWBotBrain::DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, cons
 	}
 
 	// As on foot: take the direction closest to the goal that is clear, trying the preferred side first.
-	const FVector Way = APWBattlefield::FindWay(Location, Destination);
+	const FVector Ground(0.0, 0.0, Vehicle.GetDriveRules().Radius);
+	const FVector Way = FollowRoute(Soldier, Location - Ground, FVector(Destination.X, Destination.Y, 0.0), true, DeltaSeconds).Place;
 	const FVector Straight = (Way - Location).GetSafeNormal2D();
 	const double LookAhead = FMath::Min(1400.0, FVector::Dist2D(Way, Location));
 	const FCollisionShape Ball = FCollisionShape::MakeSphere(static_cast<float>(Vehicle.GetDriveRules().Radius));
@@ -222,7 +243,8 @@ void FPWBotBrain::DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, cons
 	{
 		const FVector Try = Straight.RotateAngleAxis(Angle * Side, FVector::UpVector);
 		FHitResult Wall;
-		const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWBotDrive), false, &Vehicle);
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(PWBotDrive), false, &Vehicle);
+		APWCapturePoint::IgnorePassableShields(Soldier.GetWorld(), Soldier.GetFaction(), Params);
 		const FVector Lift(0.0, 0.0, 15.0); // Clear of the ground.
 		if (!Soldier.GetWorld()->SweepSingleByChannel(Wall, Location + Lift, Location + Lift + Try * LookAhead, FQuat::Identity, ECC_Visibility, Ball, Params))
 		{
@@ -237,7 +259,7 @@ void FPWBotBrain::DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, cons
 void FPWBotBrain::Fly(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, const AActor* Enemy, float DeltaSeconds)
 {
 	constexpr double CruiseHeight = 2800.0; // Well above the tallest block.
-	constexpr double SafeHeight = 1300.0;
+	constexpr double SafeHeight = 2000.0; // Above the towers.
 	constexpr double OrbitRadius = 4500.0;
 	constexpr double OrbitDegreesPerSecond = 12.0;
 	UPWRiderComponent& Rider = *Soldier.GetRider();

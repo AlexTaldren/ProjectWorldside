@@ -233,13 +233,45 @@ void APWHUD::DrawDeath(float Scale)
 void APWHUD::DrawBases(float Scale)
 {
 	const TArray<APWCapturePoint*> Points = APWCapturePoint::GetAll(GetWorld());
-	const float Width = 210.0f * Scale;
+	const float Width = 175.0f * Scale;
 	const float Height = 34.0f * Scale;
-	const float Gap = 10.0f * Scale;
-	float X = (Canvas->ClipX - Points.Num() * (Width + Gap) + Gap) / 2.0f;
-	const float Y = 24.0f * Scale;
-	for (const APWCapturePoint* Point : Points)
+	const float Middle = Canvas->ClipX / 2.0f;
+	constexpr float TowerRow = 92.0f;
+
+	// The main bases in the top row with the lattice links between them, and the towers below.
+	TArray<FVector2D> Places;
+	for (const bool bMain : { true, false })
 	{
+		const float Gap = (bMain ? 70.0f : 8.0f) * Scale;
+		const int32 Count = Points.FilterByPredicate([bMain](const APWCapturePoint* Point) { return Point->IsMainBase() == bMain; }).Num();
+		float X = Middle - (Count * (Width + Gap) - Gap) / 2.0f;
+		Places.SetNum(Points.Num());
+		for (int32 Index = 0; Index < Points.Num(); ++Index)
+		{
+			if (Points[Index]->IsMainBase() == bMain)
+			{
+				Places[Index] = FVector2D(X, (bMain ? 24.0f : TowerRow) * Scale);
+				X += Width + Gap;
+			}
+		}
+	}
+	for (int32 A = 0; A < Points.Num(); ++A)
+	{
+		for (int32 B = A + 1; B < Points.Num(); ++B)
+		{
+			if (Points[A]->IsMainBase() && Points[B]->IsMainBase() && Points[A]->IsLinkedTo(*Points[B]))
+			{
+				const float Start = Places[A].X + Width;
+				DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), Start, Places[A].Y + Height / 2.0f - 2.0f * Scale, Places[B].X - Start, 4.0f * Scale);
+			}
+		}
+	}
+
+	for (int32 Index = 0; Index < Points.Num(); ++Index)
+	{
+		const APWCapturePoint* Point = Points[Index];
+		const float X = Places[Index].X;
+		const float Y = Places[Index].Y;
 		const FPWCaptureState& State = Point->GetState();
 		FLinearColor Color = PWFaction::Color(State.Holder);
 		Color.A = 0.75f;
@@ -261,13 +293,13 @@ void APWHUD::DrawBases(float Scale)
 		}
 		if (State.Attacker != EPWFaction::None)
 		{
-			const float Done = 1.0f - State.SecondsLeft / FPWCaptureState::TimerSeconds(State.Attacker);
+			const float Done = 1.0f - State.SecondsLeft / FMath::Max(1.0f, State.SecondsInAll);
 			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), X, Y + Height, Width, 8.0f * Scale);
 			DrawRect(PWFaction::Color(State.Attacker), X, Y + Height, Width * FMath::Clamp(Done, 0.0f, 1.0f), 8.0f * Scale);
-			const FString Text = State.bContested ? FString(TEXT("contested")) : FString::Printf(TEXT("%d"), FMath::CeilToInt32(State.SecondsLeft));
+			const FString Text = FString::Printf(TEXT("%d:%02d%s"), FMath::CeilToInt32(State.SecondsLeft) / 60, FMath::CeilToInt32(State.SecondsLeft) % 60,
+				State.bLosing ? TEXT(", too few") : TEXT(""));
 			DrawTextAt(Text, FLinearColor::White, X + Width / 2.0f, Y + Height + 12.0f * Scale, 1.2f * Scale);
 		}
-		X += Width + Gap;
 	}
 }
 
@@ -324,18 +356,18 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 	for (TActorIterator<APWCapturePoint> It(GetWorld()); It; ++It)
 	{
 		const bool bHungry = bSupplies && It->GetState().Holder == Soldier.GetFaction() && It->GetEnergy()->GetMissing() > 0.0f;
-		if (!It->CanUse(Soldier.GetFaction()) && !bHungry)
+		if (!It->IsGoalFor(Soldier.GetFaction()) && !bHungry)
 		{
 			continue;
 		}
-		const FVector Screen = Project(It->GetActorLocation() + FVector(0, 0, 400));
+		const FVector Screen = Project(It->GetConsoleLocation() + FVector(0, 0, 250));
 		if (Screen.Z > 0.0)
 		{
 			const FString What = bHungry ? FString::Printf(TEXT("SUPPLY (%d%%)"), FMath::FloorToInt32(It->GetEnergy()->GetShare() * 100.0f))
 				: FString(It->GetState().Holder == Soldier.GetFaction() ? TEXT("DEFEND") : TEXT("TAKE"));
-			const double Metres = FVector::Dist2D(It->GetActorLocation(), Soldier.GetActorLocation()) / 100.0;
+			const double Metres = FVector::Dist2D(It->GetConsoleLocation(), Soldier.GetActorLocation()) / 100.0;
 			// Below the row of bases, even when the base is up close.
-			FVector2D Spot(Screen.X, FMath::Max(Screen.Y, 110.0 * Scale));
+			FVector2D Spot(Screen.X, FMath::Max(Screen.Y, 165.0 * Scale));
 			for (int32 Index = 0; Index < Placed.Num(); ++Index)
 			{
 				if (FMath::Abs(Placed[Index].X - Spot.X) < MarkerWidth && FMath::Abs(Placed[Index].Y - Spot.Y) < MarkerHeight)
@@ -352,9 +384,24 @@ void APWHUD::DrawMarkers(const APWCharacter& Soldier, float Scale)
 
 void APWHUD::DrawUse(const APWCharacter& Soldier, float Scale)
 {
-	const APWCapturePoint* Point = Soldier.GetUse()->FindPoint();
+	const FPWUseTarget Target = Soldier.GetUse()->FindTarget();
+	const APWCapturePoint* Point = Target.Point;
 	if (!Point)
 	{
+		for (TActorIterator<APWCapturePoint> It(GetWorld()); It; ++It)
+		{
+			// At a console that does nothing yet, say why.
+			const EPWFaction Faction = Soldier.GetFaction();
+			if (!It->IsAtConsole(Soldier.GetActorLocation()) || It->GetState().Holder == Faction || It->GetState().Attacker == Faction)
+			{
+				continue;
+			}
+			const FString Why = It->IsGoalFor(Faction)
+				? FString::Printf(TEXT("%d of the %d soldiers needed are in this base"), It->CountInside(Faction), It->GetAttackersNeeded())
+				: FString(TEXT("Your side first needs a tower next to this base, and a main base linked to it"));
+			DrawCentredText(Why, FLinearColor::White, Canvas->ClipY * 0.62f, 1.4f * Scale);
+			return;
+		}
 		if (const APWVehicle* Vehicle = Soldier.GetRider()->FindVehicle())
 		{
 			const TCHAR* What = Vehicle->FindFreeSeat() > 0 ? TEXT("be the gunner of") : Vehicle->Flies() ? TEXT("fly") : TEXT("drive");
@@ -364,9 +411,10 @@ void APWHUD::DrawUse(const APWCharacter& Soldier, float Scale)
 	}
 	const bool bBrood = Soldier.GetFaction() == EPWFaction::Brood;
 	const bool bOwn = Point->GetState().Holder == Soldier.GetFaction();
-	const TCHAR* What = bOwn ? TEXT("stop the capture of") : bBrood ? TEXT("root into") : TEXT("hack");
+	const TCHAR* What = bOwn ? (Target.Door == INDEX_NONE ? TEXT("stop the capture of") : TEXT("lock")) : bBrood ? TEXT("root into") : TEXT("hack");
 	const float Y = Canvas->ClipY * 0.62f;
-	DrawCentredText(FString::Printf(TEXT("Hold E to %s %s"), What, *Point->GetDisplayName()), FLinearColor::White, Y, 1.4f * Scale);
+	const FString Name = Target.Door == INDEX_NONE ? Point->GetDisplayName() : FString(TEXT("the door"));
+	DrawCentredText(FString::Printf(TEXT("Hold E to %s %s"), What, *Name), FLinearColor::White, Y, 1.4f * Scale);
 	const float Progress = FMath::Clamp(Soldier.GetUse()->GetProgress(), 0.0f, 1.0f);
 	if (Progress > 0.0f)
 	{
@@ -401,7 +449,7 @@ void APWHUD::DrawWarnings(const APWCharacter& Soldier, float Scale)
 		DrawCentredText(FString::Printf(TEXT("You killed %s, who is on your side"), *TeamKillVictim), Red, Canvas->ClipY * 0.72f, 1.4f * Scale);
 	}
 	DrawShadowedText(FString::Printf(TEXT("%s    T: switch sides"), PWFaction::Name(Soldier.GetFaction())), PWFaction::TextColor(Soldier.GetFaction()),
-		50.0f * Scale, 24.0f * Scale, 1.3f * Scale);
+		50.0f * Scale, 100.0f * Scale, 1.3f * Scale); // Below the row of bases.
 }
 
 void APWHUD::DrawShadowedText(const FString& Text, const FLinearColor& Color, float X, float Y, float Scale)

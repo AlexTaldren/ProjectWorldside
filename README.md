@@ -3,7 +3,7 @@
 An original large-scale combined arms shooter: infantry, vehicles and aircraft in a persistent three-way war.
 This is the prototype, built with Unreal Engine 5.9 and C++.
 
-Right now the Meridian Compact and the Veyl Brood fight over five linked bases on a blocky map, on your own PC or on a server.
+Right now the Meridian Compact and the Veyl Brood fight over three fortresses and four outpost towers on a blocky map, on your own PC or on a server.
 Compact riflemen carry the service rifle, and Brood Warriors fire spines. The Compact has tanks and gunships, and the Brood has
 siege beasts and Wyrms. Bots fill both sides, and use vehicles too. Friendly fire is always on.
 
@@ -12,7 +12,7 @@ siege beasts and Wyrms. Bots fill both sides, and use vehicles too. Friendly fir
 | WASD, mouse | Move, look |
 | Left mouse button | Fire |
 | R | Reload (the Brood has no reload: its spines grow back) |
-| E (hold) | Hack or root into a base's console |
+| E (hold) | Hack or root into a base's console, or hack a locked door |
 | E (press) | Get into a vehicle, or out of it |
 | Left mouse button (supply truck) | Deploy or pack up, to fill up at home or unload at a base |
 | F | Change seat in a vehicle |
@@ -43,23 +43,50 @@ Close the game window to stop both. In a terminal, `-Bots 10` changes the number
 
 ## How bases change hands
 
-The five bases are linked: each gate is next to the three in the middle, and the middle ones are next to Crossing.
+There are three main bases (West Gate, Crossing and East Gate) and four towers between them. A lattice links the main bases in a
+row: West Gate, Crossing, East Gate. Each home is linked to the gate beside it. Towers aren't part of the lattice.
 
-1. You can only attack a base that is next to one your side holds. Your own gate is always open to you.
-2. Hold E at the console in the middle of the base. Humans hack for 4 seconds, and the Brood roots for 6.
-3. That starts a timer: 30 seconds for a hack, 24 for roots. It stands still while an enemy of the attackers is within 20 metres.
-4. A defender can stop it by holding E at the console. Losing every link to the base also ends the attack.
+**Main bases**
+
+1. Your side needs a tower next to it, and a main base linked to it. Your home counts as a link to the gate beside it, and a base that
+   nobody holds needs no link.
+2. With at least 5 of your soldiers on foot inside the walls, hold E at the console in the control room for 15 seconds. Humans hack it,
+   and the Brood roots into it.
+3. That starts a timer of 15 minutes. The defenders have to retake the control room and hold E at the console before it runs out.
+   While fewer than 5 attackers are inside, it goes backwards, and the hack fails once it is back at 15 minutes.
+4. In a match with fewer than 17 players, a quarter of everyone in it is enough instead of 5, so that small tests work.
 5. When the timer runs out, the base changes hands and its spawn tubes or nest start working for the new side.
 
-You respawn at the closest safe base your side holds, or at home. A side that takes all five wins, and 15 seconds later the war
+**Towers** can be attacked by anyone at any time. Hold E at the console for 15 seconds, and the tower is yours at once.
+
+You respawn at the closest safe base your side holds, or at home. A side that holds all three main bases wins, and 15 seconds later the war
 starts again. The home behind each gate can't be taken, and it hurts enemies who walk in.
 
-The times are at the top of `PWCaptureRules.h`, and the map is in `PWBattlefield.cpp`.
+The rules are in `PWCaptureRules.h`, and the map is in `PWBattlefield.cpp`.
+
+## Towers and main bases
+
+**Towers** have four floors and one door, which enemies have to hack. Each flight of stairs runs along another wall, past a
+room that looks at it. The control room is at the top, and the holder's soldiers appear one floor below it until the tower is lost.
+
+**Main bases** are 90 metres wide:
+
+- Two vehicle entrances with energy shields. The holder's soldiers and vehicles pass through, and shots from either side don't.
+- Four doors for soldiers in the long walls. They open by themselves for the holder. Enemies hold E for 5 seconds to hack one, and then it
+  stays open for 90 seconds, or until a defender holds E there to lock it.
+- Behind the doors, two corridors with a row of rooms between them lead to the courtyard, which has a vehicle pad and a place for supply trucks.
+- The main building has one big door, which has to be hacked too. Two stairs lead up to the control room, and two down to the spawn rooms in
+  the basement. Those keep working until the attackers' hack is complete.
+- Without power, the shields drop. The doors stay locked.
+
+A building keeps its layout when it is taken, but its look changes: the Brood infests it.
+
+Their shapes are in `PWLayout.cpp`. Bots find their way with `PWRoutes`, which works out every path from the same shapes.
 
 ## Vehicles
 
 Each home has six pads: two for ground vehicles, in line with the outer gates, two for flyers, closer to where you appear, and two
-for supply trucks at the far ends. Each base also has a pad that makes a ground vehicle for whoever holds it.
+for supply trucks at the far ends. Each main base also has a pad in its courtyard that makes a ground vehicle for whoever holds it.
 Walk up to one and press E. A lost vehicle is replaced after 30 seconds.
 
 | Vehicle | Side | Seats | Good at |
@@ -79,8 +106,8 @@ The numbers are in `PWVehicles.cpp`, and the pads are in `PWBattlefield.cpp`.
 
 ## Base energy
 
-Every base holds up to 1000 energy. The strip under its name at the top of the screen shows how much is left. It turns
-from green to yellow to red.
+Every main base holds up to 1000 energy. Towers need none. The strip under its name at the top of the screen shows how much is left. It
+turns from green to yellow to red.
 
 - A soldier who appears at a base costs it 5, and a vehicle 50. Enemy cannons, bile, rockets and acid that hit it cost some too: a tank
   shell costs about 10. Rifles and machine guns cost nothing.
@@ -143,7 +170,10 @@ There are two ways to run a server:
 | `Source/ProjectWorldside/PWCharacter` | What every soldier shares |
 | `Source/ProjectWorldside/PWSoldiers` | The Compact rifleman and the Brood Warrior: looks, speed, weapon |
 | `Source/ProjectWorldside/PWBattlefield` | The battle map, its bases and spawn spots |
-| `Source/ProjectWorldside/PWCapturePoint` | One base |
+| `Source/ProjectWorldside/PWLayout` | The shapes of main bases and towers: walls, stairs, doors, spawn places |
+| `Source/ProjectWorldside/PWBases` | The two kinds of base |
+| `Source/ProjectWorldside/PWRoutes` | The bots' map of every way through doors, corridors, stairs and gates |
+| `Source/ProjectWorldside/PWCapturePoint` | What every base shares: its console, doors, shields and who holds it |
 | `Source/ProjectWorldside/PWCaptureRules.h` | The rules and times for taking a base |
 | `Source/ProjectWorldside/PWBaseEnergyComponent` | The energy of one base |
 | `Source/ProjectWorldside/PWEnergyRules.h` | What costs a base energy, and when its power fails |
