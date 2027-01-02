@@ -293,7 +293,7 @@ void FPWBotBrain::FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AAct
 	const FPWGunRules& Rules = Vehicle.GetGun(Seat).Rules;
 	const FVector Pivot = Vehicle.GetGunPivot(Seat);
 	// With nobody to shoot at, heavy guns wear down the energy of an enemy base.
-	FVector BasePart;
+	FVector BasePart = FVector::ZeroVector;
 	const bool bAtBase = !Enemy && FindBasePart(Soldier, Vehicle, Pivot, Rules, BasePart);
 	if (!Enemy && !bAtBase)
 	{
