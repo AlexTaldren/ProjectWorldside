@@ -52,9 +52,11 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 	if (LastSoldier.Get() != &Soldier)
 	{
 		const bool bKeepLovesVehicles = bLovesVehicles;
+		const bool bKeepLovesSupplies = bLovesSupplies;
 		*this = FPWBotBrain();
 		bLovesVehicles = bKeepLovesVehicles;
-		bWantsVehicle = bLovesVehicles || FMath::RandBool();
+		bLovesSupplies = bKeepLovesSupplies;
+		bWantsVehicle = bLovesVehicles || bLovesSupplies || FMath::RandBool();
 		OrbitAngle = FMath::FRandRange(0.0, 360.0);
 		LastSoldier = &Soldier;
 		StuckCheckLocation = Soldier.GetActorLocation();

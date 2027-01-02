@@ -5,6 +5,7 @@
 #include "PWCaptureRules.h"
 #include "PWCapturePoint.generated.h"
 
+class UPWBaseEnergyComponent;
 class UStaticMeshComponent;
 
 /**
@@ -33,6 +34,9 @@ public:
 	int32 GetIndex() const { return Index; }
 	const FString& GetDisplayName() const { return DisplayName; }
 	bool IsLinkedTo(const APWCapturePoint& Other) const { return (LinkMask & (1 << Other.Index)) != 0; }
+
+	/** What keeps the shields up and the spawn rooms working. */
+	UPWBaseEnergyComponent* GetEnergy() const { return Energy; }
 
 	/** Whether this side holds a base next to this one, or has its home next to it. */
 	bool IsReachableBy(EPWFaction Faction) const;
@@ -74,6 +78,9 @@ private:
 	EPWFaction HomeOf = EPWFaction::None;
 
 	EPWFaction StartHolder = EPWFaction::None;
+
+	UPROPERTY(VisibleAnywhere, Category = "Worldside")
+	TObjectPtr<UPWBaseEnergyComponent> Energy;
 
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> Flag;

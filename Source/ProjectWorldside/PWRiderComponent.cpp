@@ -9,6 +9,7 @@
 #include "PWCharacter.h"
 #include "PWMovementComponent.h"
 #include "PWPlayerController.h"
+#include "PWSupplyVehicle.h"
 #include "PWVehicle.h"
 #include "PWWeaponComponent.h"
 #include "ProjectWorldside.h"
@@ -113,6 +114,7 @@ void UPWRiderComponent::ApplyRide()
 	Controls = FPWDriveInput();
 	Pending.Reset();
 	bTriggerHeld = false;
+	bTriggerWasHeld = false;
 	bHasAimPoint = false;
 
 	if (!Vehicle)
@@ -383,6 +385,17 @@ void UPWRiderComponent::ServerReload_Implementation()
 void UPWRiderComponent::UpdateGun()
 {
 	APWVehicle* Vehicle = Ride.Vehicle;
+	const bool bPressed = bTriggerHeld && !bTriggerWasHeld;
+	bTriggerWasHeld = bTriggerHeld;
+	if (!Vehicle->GetGun(Ride.Seat).Rules.bArmed)
+	{
+		const APWSupplyVehicle* Supply = Cast<APWSupplyVehicle>(Vehicle);
+		if (Supply && bPressed)
+		{
+			ServerSetDeployed(!Supply->IsDeployed());
+		}
+		return;
+	}
 	FPWWeaponState& Gun = Vehicle->GetGun(Ride.Seat).Local;
 	Gun.Update(Now());
 	if (Gun.Ammo <= 0)
@@ -446,6 +459,15 @@ void UPWRiderComponent::ClientConfirmHit_Implementation(bool bKilled)
 	if (APWPlayerController* Player = GetSoldier()->GetController<APWPlayerController>())
 	{
 		Player->NotifyHitLanded(bKilled);
+	}
+}
+
+void UPWRiderComponent::ServerSetDeployed_Implementation(bool bDeploy)
+{
+	APWSupplyVehicle* Supply = Cast<APWSupplyVehicle>(Ride.Vehicle);
+	if (Supply && Ride.Seat == 0)
+	{
+		Supply->SetDeployed(bDeploy);
 	}
 }
 

@@ -8,6 +8,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "PWBaseEnergyComponent.h"
 #include "PWBattlefield.h"
 #include "PWBotController.h"
 #include "PWCapturePoint.h"
@@ -187,6 +188,17 @@ AActor* APWGameMode::ChoosePlayerStart_Implementation(AController* Player)
 	return Best ? Best : Super::ChoosePlayerStart_Implementation(Player);
 }
 
+void APWGameMode::RestartPlayerAtPlayerStart(AController* NewPlayer, AActor* StartSpot)
+{
+	const bool bHadBody = NewPlayer && NewPlayer->GetPawn();
+	Super::RestartPlayerAtPlayerStart(NewPlayer, StartSpot);
+	const APWSpawnSpot* Spot = Cast<APWSpawnSpot>(StartSpot);
+	if (Spot && Spot->Point && !bHadBody && NewPlayer && NewPlayer->GetPawn())
+	{
+		Spot->Point->GetEnergy()->Spend(FPWEnergyState::SoldierCost);
+	}
+}
+
 AActor* APWGameMode::ChooseBattleStart(AController* Player)
 {
 	// Spawn at the closest base to where the last soldier died, if it is safe. The home is always there as a last choice.
@@ -296,6 +308,7 @@ void APWGameMode::SoldierKilled(APWCharacter& Victim, AController* Killer)
 	if (APWPlayerState* VictimState = VictimController ? VictimController->GetPlayerState<APWPlayerState>() : nullptr)
 	{
 		VictimState->LastDeathLocation = Victim.GetActorLocation();
+		VictimState->LastDeathTime = GetWorld()->GetTimeSeconds();
 	}
 	if (VictimController)
 	{
@@ -317,12 +330,31 @@ void APWGameMode::Respawn(TWeakObjectPtr<AController> WeakController)
 	{
 		return; // They left while waiting.
 	}
+	AActor* Start = ChoosePlayerStart(Controller);
+	const APWCharacter* Soldier = Controller->GetPawn<APWCharacter>();
+	const APWPlayerState* State = Controller->GetPlayerState<APWPlayerState>();
+	const APWSpawnSpot* Spot = Cast<APWSpawnSpot>(Start);
+	if (State && Spot && Spot->Point && !Spot->Point->GetEnergy()->IsPowered() && !(Soldier && Soldier->IsAlive()))
+	{
+		// Without power the spawn rooms still work, but slowly.
+		const float Left = static_cast<float>(State->LastDeathTime + NoPowerRespawnSeconds - GetWorld()->GetTimeSeconds());
+		if (Left > 0.1f)
+		{
+			if (APWPlayerController* Player = Cast<APWPlayerController>(Controller))
+			{
+				Player->ClientRespawnDelayed(Left, Spot->Point->GetDisplayName());
+			}
+			UE_LOG(LogWorldside, Log, TEXT("SLOW RESPAWN: %s waits %.0f more seconds for %s"), *GetPlayerLabel(Controller), Left, *Spot->Point->GetDisplayName());
+			RespawnLater(Controller, Left);
+			return;
+		}
+	}
 	if (APawn* Body = Controller->GetPawn())
 	{
 		Controller->UnPossess();
 		Body->Destroy();
 	}
-	RestartPlayer(Controller);
+	RestartPlayerAtPlayerStart(Controller, Start);
 	if (Controller->GetPawn())
 	{
 		UE_LOG(LogWorldside, Display, TEXT("RESPAWNED: %s"), *GetPlayerLabel(Controller));

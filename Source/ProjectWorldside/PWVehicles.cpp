@@ -11,6 +11,7 @@ namespace
 	const FLinearColor Chitin(0.015f, 0.012f, 0.02f);
 	const FLinearColor Shell(0.09f, 0.03f, 0.1f);
 	const FLinearColor Amber(1.0f, 0.4f, 0.03f);
+	const FLinearColor EnergyBlue(0.05f, 0.5f, 0.9f);
 
 	FPWWeaponState Magazine(int32 Size, double RoundsPerMinute, double ReloadSeconds)
 	{
@@ -251,4 +252,73 @@ APWWyrm::APWWyrm()
 	Acid.Color = FColor(170, 240, 50);
 	Acid.Thickness = 7.0f;
 	AddSeat(Acid);
+}
+
+APWSupplyTruck::APWSupplyTruck()
+{
+	FPWDriveRules Rules;
+	Rules.TopSpeed = 1100.0;
+	Rules.ReverseSpeed = 500.0;
+	Rules.Acceleration = 500.0;
+	Rules.Braking = 1400.0;
+	Rules.TurnRate = 65.0;
+	Rules.Radius = 160.0;
+	SetUp(EPWFaction::Compact, TEXT("Supply Truck"), 800.0f, 0.3f, Rules);
+	ShapeHull(FVector(6.0, 3.0, 2.6), FVector(0, 0, -25));
+	SetCamera(1250.0, 380.0);
+
+	AddBlock(TEXT("Frame"), FVector(0, 0, -95), FVector(6.0, 2.4, 0.4), Dark);
+	AddBlock(TEXT("Cab"), FVector(215, 0, -15), FVector(1.6, 2.6, 1.6), Plate);
+	AddBlock(TEXT("Windscreen"), FVector(298, 0, 20), FVector(0.06, 2.2, 0.6), Glass);
+	AddBlock(TEXT("TankFront"), FVector(70, 0, 0), FVector(0.9, 2.4, 1.9), Ochre);
+	AddBlock(TEXT("TankMiddle"), FVector(-60, 0, 0), FVector(1.5, 2.2, 1.7), EnergyBlue);
+	AddBlock(TEXT("TankBack"), FVector(-210, 0, 0), FVector(1.3, 2.4, 1.9), Ochre);
+	int32 Number = 0;
+	for (const double Along : { -210.0, -90.0, 210.0 })
+	{
+		for (const double Side : { -1.0, 1.0 })
+		{
+			AddBlock(FName(TEXT("Wheel"), ++Number), FVector(Along, Side * 130.0, -115), FVector(0.9, 0.4, 0.9), Dark);
+		}
+	}
+	SetDeployedPart(AddBlock(TEXT("Mast"), FVector(-60, 0, 260), FVector(0.4, 0.4, 3.6), EnergyBlue));
+
+	FPWGunRules Seat;
+	Seat.Name = TEXT("Energy");
+	Seat.bArmed = false;
+	AddSeat(Seat);
+}
+
+APWBearer::APWBearer()
+{
+	FPWDriveRules Rules;
+	Rules.TopSpeed = 1000.0;
+	Rules.ReverseSpeed = 500.0;
+	Rules.Acceleration = 800.0;
+	Rules.Braking = 1800.0;
+	Rules.TurnRate = 85.0;
+	Rules.Radius = 170.0;
+	SetUp(EPWFaction::Brood, TEXT("Bearer"), 900.0f, 0.3f, Rules);
+	ShapeHull(FVector(5.6, 3.2, 3.0), FVector(0, 0, -15));
+	SetCamera(1300.0, 400.0);
+
+	AddBlock(TEXT("Belly"), FVector(0, 0, -40), FVector(4.4, 2.4, 1.2), Chitin);
+	AddBlock(TEXT("Head"), FVector(260, 0, -60), FVector(1.0, 1.2, 0.8), Shell);
+	AddBlock(TEXT("Eyes"), FVector(312, 0, -45), FVector(0.06, 0.9, 0.15), Amber);
+	AddBlock(TEXT("SacLow"), FVector(-30, 0, 45), FVector(3.2, 2.2, 0.8), EnergyBlue);
+	AddBlock(TEXT("SacHigh"), FVector(-30, 0, 105), FVector(2.2, 1.5, 0.5), EnergyBlue);
+	int32 Number = 0;
+	for (const double Along : { -160.0, 0.0, 160.0 })
+	{
+		for (const double Side : { -1.0, 1.0 })
+		{
+			AddBlock(FName(TEXT("Leg"), ++Number), FVector(Along, Side * 135.0, -110), FVector(0.45, 0.45, 1.2), Chitin);
+		}
+	}
+	SetDeployedPart(AddBlock(TEXT("Stalk"), FVector(-30, 0, 270), FVector(0.5, 0.5, 3.2), EnergyBlue));
+
+	FPWGunRules Seat;
+	Seat.Name = TEXT("Energy");
+	Seat.bArmed = false;
+	AddSeat(Seat);
 }

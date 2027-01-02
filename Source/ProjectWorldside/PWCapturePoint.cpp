@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
+#include "PWBaseEnergyComponent.h"
 #include "PWBlocks.h"
 #include "PWCharacter.h"
 #include "PWGameMode.h"
@@ -20,6 +21,7 @@ APWCapturePoint::APWCapturePoint()
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Static);
+	Energy = CreateDefaultSubobject<UPWBaseEnergyComponent>(TEXT("Energy"));
 
 	Console = PWBlocks::Add(*this, RootComponent, TEXT("Console"), FVector(0, 0, 70), FVector(1.2, 1.2, 1.4), true);
 	Flag = PWBlocks::Add(*this, RootComponent, TEXT("Flag"), FVector(0, 0, 820), FVector(0.6, 0.6, 13.6), false);
@@ -186,6 +188,7 @@ void APWCapturePoint::Use(EPWFaction Faction, const FString& PlayerName)
 void APWCapturePoint::ResetToStart()
 {
 	State.Reset(StartHolder);
+	Energy->ResetToStart();
 	UpdateLook();
 	ForceNetUpdate();
 }

@@ -5,7 +5,9 @@
 class AActor;
 class APWCapturePoint;
 class APWCharacter;
+class APWSupplyVehicle;
 class APWVehicle;
+struct FPWGunRules;
 
 /**
  * Plays one soldier: walks to a base that its side can take or save, uses the console, and fights whoever it sees.
@@ -23,6 +25,9 @@ public:
 	/** For tests: always look for a vehicle, and a free one is enough. Get out now and then, to test that too. */
 	bool bLovesVehicles = false;
 
+	/** For tests: only look for supply vehicles, and take them wherever energy is missing. */
+	bool bLovesSupplies = false;
+
 private:
 	void Think(APWCharacter& Soldier);
 	void ChooseGoal(const APWCharacter& Soldier);
@@ -37,8 +42,16 @@ private:
 	/** A vehicle worth walking to, or null. */
 	APWVehicle* ChooseVehicle(const APWCharacter& Soldier) const;
 	void TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, float DeltaSeconds);
-	void DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, float DeltaSeconds);
+	void DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, double CloseEnough, float DeltaSeconds);
+
+	/** Brings energy to a base that runs low, and goes home for more. */
+	void DriveSupplies(APWCharacter& Soldier, APWSupplyVehicle& Vehicle, float DeltaSeconds);
+
+	/** The base of this side with the least energy, if that is below this share of a full one. */
+	static APWCapturePoint* FindHungryBase(const APWCharacter& Soldier, float BelowShare);
 	void Fly(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, const AActor* Enemy, float DeltaSeconds);
+	/** Where a heavy gun can hit the enemy base that this bot is heading for. Returns false if it can't, or if the power is out already. */
+	bool FindBasePart(const APWCharacter& Soldier, const APWVehicle& Vehicle, const FVector& Pivot, const FPWGunRules& Rules, FVector& OutPlace) const;
 	void FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AActor* Enemy, float DeltaSeconds);
 
 	void Aim(APWCharacter& Soldier, const FVector& At, float DeltaSeconds) const;
@@ -51,6 +64,10 @@ private:
 	/** The vehicle that this bot is walking to. */
 	TWeakObjectPtr<APWVehicle> Ride;
 	TWeakObjectPtr<APWCapturePoint> Goal;
+
+	/** Where a supply vehicle is going, and whether the button is down. */
+	TWeakObjectPtr<APWCapturePoint> HungryBase;
+	bool bPressing = false;
 	FVector GuardOffset = FVector::ZeroVector;
 	FRotator AimError = FRotator::ZeroRotator;
 	FVector StuckCheckLocation = FVector::ZeroVector;

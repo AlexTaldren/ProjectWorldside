@@ -21,6 +21,7 @@ public:
 	virtual void Logout(AController* Exiting) override;
 	virtual void BeginPlay() override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
+	virtual void RestartPlayerAtPlayerStart(AController* NewPlayer, AActor* StartSpot) override;
 	virtual UClass* GetDefaultPawnClassForController_Implementation(AController* Controller) override;
 
 	/** Called when a soldier dies. Starts the wait for a new one. */
@@ -36,6 +37,9 @@ public:
 	static FString GetPlayerLabel(const AController* Controller);
 
 	static constexpr float RespawnSeconds = 5.0f;
+
+	/** The same at a base whose energy has run out. */
+	static constexpr float NoPowerRespawnSeconds = 15.0f;
 
 protected:
 	/** Unreal would put a player back at the same start every time. */
