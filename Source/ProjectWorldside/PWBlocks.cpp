@@ -18,6 +18,7 @@ namespace
 		Block.SetMobility(Parent.Mobility);
 		Block.SetStaticMesh(CubeFinder.Object);
 		Block.SetMaterial(0, PaintFinder.Object);
+		Block.LightingChannels.bChannel1 = true; // Lit by the lamps in buildings too.
 		if (bSolid)
 		{
 			Block.SetCollisionProfileName(TEXT("BlockAll"));

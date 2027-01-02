@@ -113,6 +113,7 @@ private:
 
 	/** For tests: how long this ride has lasted, and how long to walk after it. */
 	float SecondsRiding = 0.0f;
+	float SecondsParked = 0.0f;
 	float SecondsOnFoot = 0.0f;
 	float SecondsAlone = 0.0f;
 	double OrbitAngle = 0.0;

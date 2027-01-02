@@ -80,6 +80,7 @@ void FPWBotBrain::Tick(APWCharacter& Soldier, float DeltaSeconds)
 	}
 
 	SecondsRiding = 0.0f;
+	SecondsParked = 0.0f;
 	const AActor* Enemy = IsTargetAlive(Target.Get()) ? Target.Get() : nullptr;
 	const APWCapturePoint* Base = Goal.Get();
 	const FPWUseTarget Usable = Soldier.GetUse()->FindTarget();

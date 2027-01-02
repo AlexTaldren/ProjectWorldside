@@ -235,6 +235,14 @@ APWBattlefield::APWBattlefield()
 			Cover.Add(PWBlocks::Add(*this, RootComponent, FName(TEXT("Cover"), ++Number), Location, Piece.Size, true));
 		}
 	}
+	// Out here nothing is lit by the lamps inside the buildings, which shine through the walls.
+	for (const TArray<TObjectPtr<UStaticMeshComponent>>* Blocks : { &Ground, &FarGround, &Edges, &CompactWalls, &BroodWalls, &Cover })
+	{
+		for (UStaticMeshComponent* Block : *Blocks)
+		{
+			Block->LightingChannels.bChannel1 = false;
+		}
+	}
 }
 
 void APWBattlefield::BeginPlay()

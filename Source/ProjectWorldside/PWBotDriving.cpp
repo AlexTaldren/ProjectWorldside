@@ -82,9 +82,15 @@ void FPWBotBrain::TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, floa
 	constexpr float TestRide = 30.0f;
 	SecondsRiding += DeltaSeconds;
 	const bool bEndTest = bLovesVehicles && SecondsRiding > TestRide && !Vehicle.Flies();
+	// A vehicle can't take a base. Fire at it for a while, then walk in.
+	constexpr float Siege = 45.0f;
+	constexpr float InfantryTime = 90.0f;
+	const bool bWaiting = Rider.GetSeat() == 0 && !Vehicle.Flies() && !Enemy && Vehicle.GetVelocity().SizeSquared2D() < 100.0 * 100.0;
+	SecondsParked = bWaiting ? SecondsParked + DeltaSeconds : 0.0f;
+	const bool bWalkIn = SecondsParked > Siege;
 	// Each try is a fresh press of the key.
-	Soldier.GetUse()->SetHeld((bEndTest || SecondsAlone > 20.0f) && !Soldier.GetUse()->IsHeld());
-	SecondsOnFoot = 10.0f;
+	Soldier.GetUse()->SetHeld((bEndTest || bWalkIn || SecondsAlone > 20.0f) && !Soldier.GetUse()->IsHeld());
+	SecondsOnFoot = bWalkIn ? InfantryTime : 10.0f;
 	if (SecondsAlone > 15.0f && SecondsAlone - DeltaSeconds <= 15.0f)
 	{
 		Rider.SwapSeat();

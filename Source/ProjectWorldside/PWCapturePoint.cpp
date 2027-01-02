@@ -181,13 +181,15 @@ void APWCapturePoint::AddLamps()
 		Lamp->SetupAttachment(RootComponent);
 		Lamp->SetRelativeLocation(Place);
 		Lamp->SetCastShadows(false);
+		// The lamps shine through walls, so the open ground around a building is left out.
+		Lamp->SetLightingChannels(false, true, false);
 		// Fades evenly instead of with the square of the distance. That way the ceiling right above isn't burnt out, and the corners aren't black.
 		Lamp->SetUseInverseSquaredFalloff(false);
 		Lamp->SetLightFalloffExponent(2.0f);
 		Lamp->SetIntensity(2.5f);
 		Lamp->SetAttenuationRadius(1100.0f);
 		Lamp->SetLightColor(FLinearColor(1.0f, 0.9f, 0.75f));
-		Lamp->MaxDrawDistance = 5000.0f;
+		Lamp->MaxDrawDistance = 4000.0f;
 		Lamp->MaxDistanceFadeRange = 1000.0f;
 		Lamp->RegisterComponent();
 	}
