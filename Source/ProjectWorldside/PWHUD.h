@@ -5,6 +5,7 @@
 #include "PWHUD.generated.h"
 
 class APWCharacter;
+class APWSupplyVehicle;
 class APWVehicle;
 
 /** A plain on-screen display drawn in code: crosshair, health, ammo, bases, friends and messages. */
@@ -18,6 +19,7 @@ public:
 
 	void ShowHitMarker(bool bKilled);
 	void ShowDeath(const FString& InKillerName, bool bInByOwnSide);
+	void ShowRespawnDelay(float Seconds, const FString& BaseName);
 	void ShowTeamKill(const FString& VictimName);
 
 private:
@@ -29,6 +31,10 @@ private:
 	/** The vehicle's health, this seat's gun, and the keys. */
 	void DrawRide(const APWCharacter& Soldier, float Scale);
 	void DrawDeath(float Scale);
+
+	/** What the driver of a supply vehicle carries, and what to do with it. */
+	void DrawSupplies(const APWSupplyVehicle& Vehicle, float Scale);
+
 	/** The row of bases at the top: who holds each one, and who is taking it. */
 	void DrawBases(float Scale);
 
@@ -47,7 +53,10 @@ private:
 	FString TeamKillVictim;
 	double TeamKillTime = -1.0;
 	bool bByOwnSide = false;
-	double DeathTime = 0.0;
+	double RespawnTime = 0.0;
+
+	/** The base without power that the player is waiting for, if that is why it takes longer. */
+	FString SlowBase;
 	double HitTime = -1.0;
 	double HurtTime = -1.0;
 	float LastHealth = 0.0f;

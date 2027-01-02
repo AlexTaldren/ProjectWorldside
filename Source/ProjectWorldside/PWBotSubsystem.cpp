@@ -28,7 +28,8 @@ void UPWBotSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	FParse::Value(FCommandLine::Get(), TEXT("PWBotTimeout="), JoinTimeout);
 	bFight = FParse::Param(FCommandLine::Get(), TEXT("PWBotFight"));
 	Brain.bLovesVehicles = FParse::Param(FCommandLine::Get(), TEXT("PWBotVehicles"));
-	bCapture = Brain.bLovesVehicles || FParse::Param(FCommandLine::Get(), TEXT("PWBotCapture"));
+	Brain.bLovesSupplies = FParse::Param(FCommandLine::Get(), TEXT("PWBotSupply"));
+	bCapture = Brain.bLovesVehicles || Brain.bLovesSupplies || FParse::Param(FCommandLine::Get(), TEXT("PWBotCapture"));
 	bEasy = FParse::Param(FCommandLine::Get(), TEXT("PWBotEasy"));
 	bFrameTimes = FParse::Param(FCommandLine::Get(), TEXT("PWBotFrameTimes"));
 	bPhotos = FParse::Param(FCommandLine::Get(), TEXT("PWBotPhotos"));

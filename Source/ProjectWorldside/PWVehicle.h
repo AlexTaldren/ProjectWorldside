@@ -22,6 +22,9 @@ struct FPWGunRules
 {
 	FString Name;
 
+	/** False for the seat of a vehicle without a gun. */
+	bool bArmed = true;
+
 	/** Magazine, fire rate, and reloading or regrowing. */
 	FPWWeaponState Ammo;
 
@@ -193,12 +196,18 @@ protected:
 	void ShapeHull(const FVector& SizeInMetres, const FVector& Offset);
 
 	/** Adds a coloured block. It hangs from the body, or from a gun so that it turns along. */
-	void AddBlock(const FName& Name, const FVector& Location, const FVector& SizeInMetres, const FLinearColor& Color, USceneComponent* Parent = nullptr);
+	UStaticMeshComponent* AddBlock(const FName& Name, const FVector& Location, const FVector& SizeInMetres, const FLinearColor& Color, USceneComponent* Parent = nullptr);
 
 	/** Adds a seat with a gun, and returns the part that turns with it. */
 	USceneComponent* AddSeat(const FPWGunRules& Rules);
 
 	void SetCamera(double Distance, double Height) { CameraDistance = Distance; CameraHeight = Height; }
+
+	/** Server only. Runs once when this vehicle is destroyed, after its riders are dead. */
+	virtual void BlowUp(AController* Shooter) {}
+
+	/** While this is true, the driver's controls do nothing and the vehicle brakes. */
+	virtual bool IsHeldStill() const { return false; }
 
 	/** How far flyers lean into their movement, in degrees. */
 	double LeanDegrees = 0.0;

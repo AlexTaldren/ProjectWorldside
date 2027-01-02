@@ -5,6 +5,8 @@
 #   -Brood      like -Fight, but with Brood Warriors and spines instead of rifles
 #   -Capture    the bots play the battle map, and the test also needs a base to be taken
 #   -Vehicles   like -Capture, but the bots drive and fly, and the test needs a vehicle to be entered and one to be hit
+#   -Supply     like -Capture, but the bots drive supply trucks, and the test needs one to bring energy to a base
+#   -Energy 200 what each base starts with, out of 1000, to test what happens when it runs out
 #   -Lag 100    delays everything the bots send by 100 ms, to test the server's lag correction
 param(
     [int]$Bots = 2,
@@ -13,6 +15,8 @@ param(
     [switch]$Brood,
     [switch]$Capture,
     [switch]$Vehicles,
+    [switch]$Supply,
+    [int]$Energy = -1,
     [int]$Lag = 0,
     [int]$Port = 7777,
     [int]$TimeoutSeconds = 300,
@@ -21,14 +25,17 @@ param(
 . (Join-Path $PSScriptRoot 'Common.ps1')
 
 if ($Brood) { $Fight = $true }
-if ($Vehicles) { $Capture = $true }
+if ($Vehicles -and $Supply) { throw 'Choose either -Vehicles or -Supply.' }
+if ($Vehicles -or $Supply) { $Capture = $true }
+if ($Supply -and $Energy -lt 0) { $Energy = 200 }
 if ($Fight -and $Capture) { throw 'Choose either a fight or -Capture.' }
-$testName = if ($Vehicles) { 'VEHICLE TEST' } elseif ($Capture) { 'CAPTURE TEST' } elseif ($Fight) { 'SHOOT TEST' } else { 'JOIN TEST' }
+$testName = if ($Vehicles) { 'VEHICLE TEST' } elseif ($Supply) { 'SUPPLY TEST' } elseif ($Capture) { 'CAPTURE TEST' } elseif ($Fight) { 'SHOOT TEST' } else { 'JOIN TEST' }
 if ($Seconds -le 0) { $Seconds = if ($Capture) { 150 } elseif ($Fight) { 60 } else { 20 } }
 if ($Fight -and $Bots -lt 2) { throw 'A fight needs at least 2 bots.' }
 $botOptions = "-PWBot -PWBotSeconds=$Seconds -PWBotTimeout=$TimeoutSeconds"
 if ($Fight) { $botOptions += ' -PWBotFight' }
 if ($Vehicles) { $botOptions += ' -PWBotVehicles -LogCmds="LogWorldside Verbose"' }
+elseif ($Supply) { $botOptions += ' -PWBotSupply -LogCmds="LogWorldside Verbose"' }
 elseif ($Capture) { $botOptions += ' -PWBotCapture' }
 if ($Lag -gt 0) { $botOptions += " -PktLag=$Lag" }
 
@@ -58,6 +65,7 @@ try {
     $serverOptions = "-server -port=$Port"
     if (-not $Capture) { $serverOptions += ' -PWArena' }
     if ($Brood) { $serverOptions += ' -PWArenaBrood' }
+    if ($Energy -ge 0) { $serverOptions += " -PWEnergy=$Energy" }
     if ($Fight) { $serverOptions += ' -LogCmds="LogWorldside Verbose"' }
     $server = Start-Unreal 'Server.log' $serverOptions
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -105,9 +113,12 @@ try {
         $fightWorked = $counts['KILL'] -gt 0 -and $counts['RESPAWNED'] -gt 0
     }
     if ($Capture) {
-        $events = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern 'LogWorldside: (Display: )?((CAPTURE|POINT|WAR) [A-Z ]+: .*)$' -CaseSensitive)
+        $events = @(Select-String -Path (Join-Path $logs 'Server.log') -Pattern 'LogWorldside: (Display: )?((CAPTURE|POINT|WAR|POWER|BASE SUPPLIED)[A-Z ]*: .*)$' -CaseSensitive)
         foreach ($event in $events) { Write-Host "  $($event.Matches[0].Groups[2].Value)" }
         $fightWorked = @($events | Where-Object { $_.Line -cmatch 'POINT TAKEN: ' }).Count -gt 0
+    }
+    if ($Supply) {
+        $fightWorked = @($events | Where-Object { $_.Line -cmatch 'BASE SUPPLIED: .* brought [1-9]' }).Count -gt 0
     }
     if ($Vehicles) {
         $counts = @{}

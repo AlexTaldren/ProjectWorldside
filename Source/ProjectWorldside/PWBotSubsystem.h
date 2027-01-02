@@ -18,6 +18,7 @@ class APWPlayerController;
  *   -PWBotFight        hunt and shoot the nearest soldier instead of running around
  *   -PWBotCapture      play the battle map: take bases and fight the other side
  *   -PWBotVehicles     like -PWBotCapture, but always look for a vehicle to drive, fly or crew
+ *   -PWBotSupply       like -PWBotCapture, but always look for a supply vehicle, and bring energy to bases
  *   -PWBotEasy         aim badly and fire in short bursts, so that a person has a chance
  *   -PWBotPhotos       take a screenshot every 5 seconds, into Saved/Screenshots
  *   -PWBotFrameTimes   log how long frames took to draw, leaving out the first 25 seconds

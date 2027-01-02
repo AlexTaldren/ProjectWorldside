@@ -18,6 +18,9 @@ struct FPWShotResult
 	/** The vehicle it hit, if any. Never set together with Victim. */
 	APWVehicle* Vehicle = nullptr;
 
+	/** What it hit if that was neither: a wall, the ground or a part of a base. */
+	AActor* Wall = nullptr;
+
 	/** How far the bullet passed from the middle line of the nearest soldier, or -1 if there was none. */
 	double OffCentre = -1.0;
 };

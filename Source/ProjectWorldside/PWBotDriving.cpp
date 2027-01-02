@@ -5,11 +5,13 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "PWBaseEnergyComponent.h"
 #include "PWBattlefield.h"
 #include "PWCapturePoint.h"
 #include "PWCharacter.h"
 #include "PWGameState.h"
 #include "PWRiderComponent.h"
+#include "PWSupplyVehicle.h"
 #include "PWUseComponent.h"
 #include "PWVehicle.h"
 
@@ -20,11 +22,20 @@ APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 	constexpr double WalkToEmpty = 9000.0;
 	constexpr double WalkToCrewed = 2500.0;
 	constexpr double SlowEnough = 300.0;
+	// Soldiers start at a gate base, a little further than that from the supply vehicles. For a test, walk all the way.
+	const double WalkToFree = bLovesSupplies ? TNumericLimits<double>::Max() : WalkToEmpty;
 	APWVehicle* Best = nullptr;
 	double BestDistance = TNumericLimits<double>::Max();
+	constexpr float Hungry = 0.6f;
+	const bool bSuppliesNeeded = FindHungryBase(Soldier, bLovesSupplies ? 1.0f : Hungry) != nullptr;
 	for (TActorIterator<APWVehicle> It(Soldier.GetWorld()); It; ++It)
 	{
 		if (!It->IsAlive() || It->GetFaction() != Soldier.GetFaction() || It->FindFreeSeat() == INDEX_NONE)
+		{
+			continue;
+		}
+		const bool bSupplies = It->IsA<APWSupplyVehicle>();
+		if (bSupplies ? !bSuppliesNeeded : bLovesSupplies)
 		{
 			continue;
 		}
@@ -36,10 +47,10 @@ APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 			// Anyone close by helps out a driver who has stopped, which is how a person gets a gunner.
 			bWorthIt = Distance < WalkToCrewed && bOnGround && It->GetVelocity().SizeSquared() < SlowEnough * SlowEnough;
 		}
-		else if (bWantsVehicle && Distance < WalkToEmpty)
+		else if (bWantsVehicle && Distance < WalkToFree)
 		{
 			// Leave one of each kind for people, unless this is a test.
-			bWorthIt = bLovesVehicles;
+			bWorthIt = bLovesVehicles || bLovesSupplies;
 			for (TActorIterator<APWVehicle> Other(Soldier.GetWorld()); Other && !bWorthIt; ++Other)
 			{
 				bWorthIt = *Other != *It && Other->GetClass() == It->GetClass() && Other->IsAlive() && !Other->HasCrew();
@@ -56,6 +67,11 @@ APWVehicle* FPWBotBrain::ChooseVehicle(const APWCharacter& Soldier) const
 
 void FPWBotBrain::TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, float DeltaSeconds)
 {
+	if (APWSupplyVehicle* Supply = Cast<APWSupplyVehicle>(&Vehicle))
+	{
+		DriveSupplies(Soldier, *Supply, DeltaSeconds);
+		return;
+	}
 	UPWRiderComponent& Rider = *Soldier.GetRider();
 	const AActor* Enemy = IsTargetAlive(Target.Get()) ? Target.Get() : nullptr;
 
@@ -83,15 +99,90 @@ void FPWBotBrain::TickInVehicle(APWCharacter& Soldier, APWVehicle& Vehicle, floa
 		}
 		else
 		{
-			DriveOnGround(Soldier, Vehicle, Destination, DeltaSeconds);
+			constexpr double OutsideTheWalls = 2600.0; // Support the base from there.
+			DriveOnGround(Soldier, Vehicle, Destination, OutsideTheWalls, DeltaSeconds);
 		}
 	}
 	FireGun(Soldier, Vehicle, Enemy, DeltaSeconds);
 }
 
-void FPWBotBrain::DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, float DeltaSeconds)
+APWCapturePoint* FPWBotBrain::FindHungryBase(const APWCharacter& Soldier, float BelowShare)
 {
-	constexpr double CloseEnough = 2600.0; // Support the base from outside its walls.
+	APWCapturePoint* Best = nullptr;
+	float Least = BelowShare;
+	for (TActorIterator<APWCapturePoint> It(Soldier.GetWorld()); It; ++It)
+	{
+		const UPWBaseEnergyComponent& Energy = *It->GetEnergy();
+		if (It->GetState().Holder == Soldier.GetFaction() && Energy.IsInUse() && Energy.GetShare() < Least)
+		{
+			Least = Energy.GetShare();
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
+void FPWBotBrain::DriveSupplies(APWCharacter& Soldier, APWSupplyVehicle& Vehicle, float DeltaSeconds)
+{
+	constexpr float WorthATrip = 0.9f;
+	UPWRiderComponent& Rider = *Soldier.GetRider();
+	const APWCapturePoint* Base = HungryBase.Get();
+	if (!Base || Base->GetState().Holder != Soldier.GetFaction() || Base->GetEnergy()->GetMissing() <= 0.0f)
+	{
+		HungryBase = FindHungryBase(Soldier, WorthATrip);
+		Base = HungryBase.Get();
+	}
+	const bool bHome = APWBattlefield::GetHomeAt(Vehicle.GetActorLocation()) == Soldier.GetFaction();
+	bool bPress = false;
+	bool bGetOut = false;
+	const bool bSlow = Vehicle.GetVelocity().SizeSquared2D() < 100.0 * 100.0;
+	if (Vehicle.IsDeployed())
+	{
+		Rider.SetDrive(0.0, 0.0);
+	}
+	else if (Vehicle.CanLoad())
+	{
+		Rider.SetDrive(0.0, 0.0);
+		bPress = bSlow;
+	}
+	else if (Base && Vehicle.GetCargo() > 0.0f)
+	{
+		if (Vehicle.FindBase() == Base)
+		{
+			Rider.SetDrive(0.0, 0.0);
+			bPress = bSlow;
+		}
+		else
+		{
+			DriveOnGround(Soldier, Vehicle, Base->GetEnergy()->GetUnloadCentre(), 300.0, DeltaSeconds);
+		}
+	}
+	else if (!bHome)
+	{
+		DriveOnGround(Soldier, Vehicle, APWBattlefield::GetHomeCentre(Soldier.GetFaction()), 300.0, DeltaSeconds);
+	}
+	else
+	{
+		Rider.SetDrive(0.0, 0.0);
+		bGetOut = true; // Full, and no base needs it.
+	}
+
+	// Each try is a fresh press. A message takes time to arrive, so wait a little before the next one.
+	constexpr float SecondsBetweenPresses = 1.0f;
+	SecondsToBurstChange -= DeltaSeconds;
+	bPressing = bPress && SecondsToBurstChange <= 0.0f;
+	if (bPressing)
+	{
+		SecondsToBurstChange = SecondsBetweenPresses;
+	}
+	Rider.SetTriggerHeld(bPressing);
+	Rider.SetAimPoint(Vehicle.GetActorLocation() + Vehicle.GetActorForwardVector() * 5000.0);
+	Soldier.GetUse()->SetHeld(bGetOut && !Soldier.GetUse()->IsHeld());
+	SecondsOnFoot = 10.0f;
+}
+
+void FPWBotBrain::DriveOnGround(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector& Destination, double CloseEnough, float DeltaSeconds)
+{
 	UPWRiderComponent& Rider = *Soldier.GetRider();
 	const FVector Location = Vehicle.GetActorLocation();
 	const double Yaw = Vehicle.GetState().Yaw;
@@ -173,13 +264,38 @@ void FPWBotBrain::Fly(APWCharacter& Soldier, APWVehicle& Vehicle, const FVector&
 	Rider.SetClimb(FMath::Clamp((CruiseHeight - Location.Z) / 500.0, -1.0, 1.0));
 }
 
+bool FPWBotBrain::FindBasePart(const APWCharacter& Soldier, const APWVehicle& Vehicle, const FVector& Pivot, const FPWGunRules& Rules, FVector& OutPlace) const
+{
+	constexpr double Range = 7000.0;
+	constexpr double AimHeight = 200.0;
+	const APWCapturePoint* Base = Goal.Get();
+	if (!Base || Rules.VehicleDamage < FPWEnergyState::HeavyDamage || Base->GetState().Holder != PWFaction::Other(Soldier.GetFaction())
+		|| !Base->GetEnergy()->IsInUse() || !Base->GetEnergy()->IsPowered() || FVector::Dist2D(Base->GetActorLocation(), Pivot) > Range)
+	{
+		return false;
+	}
+	// Whatever part of it is first in the way: a wall, a shield or a building. Cover in between is no use.
+	FHitResult Hit;
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(PWBotSiege), false, &Vehicle);
+	if (!Soldier.GetWorld()->LineTraceSingleByChannel(Hit, Pivot, Base->GetActorLocation() + FVector(0.0, 0.0, AimHeight), ECC_Visibility, Params)
+		|| UPWBaseEnergyComponent::FindFor(Hit.GetActor()) != Base->GetEnergy())
+	{
+		return false;
+	}
+	OutPlace = Hit.ImpactPoint;
+	return true;
+}
+
 void FPWBotBrain::FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AActor* Enemy, float DeltaSeconds)
 {
 	UPWRiderComponent& Rider = *Soldier.GetRider();
 	const int32 Seat = Rider.GetSeat();
 	const FPWGunRules& Rules = Vehicle.GetGun(Seat).Rules;
 	const FVector Pivot = Vehicle.GetGunPivot(Seat);
-	if (!Enemy)
+	// With nobody to shoot at, heavy guns wear down the energy of an enemy base.
+	FVector BasePart = FVector::ZeroVector;
+	const bool bAtBase = !Enemy && FindBasePart(Soldier, Vehicle, Pivot, Rules, BasePart);
+	if (!Enemy && !bAtBase)
 	{
 		Rider.SetTriggerHeld(false);
 		Rider.SetAimPoint(Pivot + Vehicle.GetActorForwardVector() * 5000.0);
@@ -201,9 +317,9 @@ void FPWBotBrain::FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AAct
 
 	// Aim at where the enemy will be when the shot arrives, and above it by as much as the shot will drop.
 	const APWVehicle* EnemyVehicle = Cast<APWVehicle>(Enemy);
-	const FVector Now = EnemyVehicle ? EnemyVehicle->GetHullCenter() : Enemy->GetActorLocation();
+	const FVector Now = bAtBase ? BasePart : EnemyVehicle ? EnemyVehicle->GetHullCenter() : Enemy->GetActorLocation();
 	const double Flight = FVector::Dist(Now, Pivot) / Rules.Speed;
-	FVector At = Now + Enemy->GetVelocity() * Flight;
+	FVector At = bAtBase ? Now : Now + Enemy->GetVelocity() * Flight;
 	At.Z += 0.5 * Rules.Gravity * Flight * Flight;
 	const FVector Line = (At - Pivot).Rotation().Vector().RotateAngleAxis(AimError.Yaw, FVector::UpVector) + FVector(0, 0, FMath::Sin(FMath::DegreesToRadians(AimError.Pitch)));
 	Rider.SetAimPoint(Pivot + Line * FVector::Dist(At, Pivot));
@@ -228,5 +344,5 @@ void FPWBotBrain::FireGun(APWCharacter& Soldier, APWVehicle& Vehicle, const AAct
 	{
 		bFriendInDanger = *It != &Vehicle && It->IsAlive() && It->GetFaction() == Soldier.GetFaction() && IsInDanger(It->GetHullCenter(), 300.0);
 	}
-	Rider.SetTriggerHeld(bBurst && !bFriendInDanger && !IsBlocked(Soldier, Pivot, Now, Enemy));
+	Rider.SetTriggerHeld(bBurst && !bFriendInDanger && (bAtBase || !IsBlocked(Soldier, Pivot, Now, Enemy)));
 }
